@@ -1,0 +1,18 @@
+# Name Plinko
+
+Pick one winner per drop or keep playing to draw the whole group in order.
+
+![A Pyramid round picks a winner, Settings shows how to change ball counts and scoring, then six players race through the Funnel.](docs/pyramid.gif)
+
+## Play
+
+1. Open `index.html` in a browser. No installation or server needed.
+2. Enter one name per line and press **Drop**.
+3. Press **Drop next** to play without previous winners. Use **Copy Order** to copy the results.
+
+## Boards
+
+- **Pyramid** starts with one ball per player. In **Settings**, adjust ball counts for everyone or individual players. Choose the highest single multiplier or the sum of each player's multipliers. Ties are drawn at random.
+- **Funnel** gives each player one ball. The first ball through the gate wins.
+
+**Undo Last** returns the last winner to the draw. **Reset** clears the results and unlocks the names for editing.
