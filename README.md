@@ -4,7 +4,7 @@
 
 Pick one winner per drop or keep playing to draw the whole group in order.
 
-![A Pyramid round picks a winner, Settings shows how to change ball counts and scoring, then six players race through the Funnel.](docs/pyramid.gif)
+![Settings shows how to adjust ball counts and scoring. Six players compete in Pyramid with live standings and a slot breakdown, then race through the Funnel.](docs/pyramid.gif)
 
 ## Play
 
