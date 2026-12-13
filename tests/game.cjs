@@ -88,6 +88,11 @@ test('offline round, simultaneous finish, undo and reset', async t => {
 
     await page.keyboard.press('Escape');
     await page.click('#classic-btn');
+    await page.reload();
+    assert.equal(await page.getAttribute('#classic-btn', 'aria-pressed'), 'true');
+    await page.click('#pyramid-btn');
+    assert.equal(await page.textContent('#ball-total'), '9 balls total');
+    await page.click('#classic-btn');
     await page.click('#settings-btn');
     assert.equal(await page.isVisible('#round-settings'), false);
     await page.keyboard.press('Escape');
@@ -188,13 +193,22 @@ test('Pyramid scoring and mode cookie survive board changes', async t => {
         assert.equal(await page.getAttribute('#' + button + '-btn','aria-pressed'), 'true');
     }
     await page.fill('textarea', 'Alice\nBob');
+    await page.click('#sound-toggle-btn');
     await page.click('#settings-btn');
+    await page.selectOption('#scoring', 'cumulative');
+    const sliders = { volume: '0', speed: '1', bounciness: '0.4' };
+    for (const [id, value] of Object.entries(sliders)) await page.fill('#' + id + '-slider', value);
     await page.fill('#ball-count', '2');
     await page.click('#custom-counts summary');
     await page.fill('[aria-label="Balls for Alice"]', '1');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Escape');
     await page.click('#classic-btn');
+    await page.reload();
+    assert.ok((await page.context().cookies(origin)).some(c => c.name === 'plinko_settings' && c.expires > Date.now() / 1000));
+    assert.equal(await page.getAttribute('#sound-toggle-btn', 'aria-pressed'), 'false');
+    assert.equal(await page.inputValue('#scoring'), 'cumulative');
+    for (const [id, value] of Object.entries(sliders)) assert.equal(await page.inputValue('#' + id + '-slider'), value);
     assert.equal(await page.textContent('#ball-total'), '2 balls total');
     await page.click('#pyramid-btn');
     assert.equal(await page.textContent('#ball-total'), '3 balls total');

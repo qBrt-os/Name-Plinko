@@ -53,16 +53,19 @@
     /* ========================================
        2. STATE
        ======================================== */
+    const saved = loadPreference('plinko_settings');
+    function validCount(n) { return Number.isInteger(n) && n >= 1 && n <= 50; }
+
     var state = {
-        pyramid: loadBoardMode(),
-        ballsPerPlayer: 1,
+        pyramid: loadPreference('plinko_mode') !== 'funnel',
+        ballsPerPlayer: validCount(saved.ballsPerPlayer) ? saved.ballsPerPlayer : 1,
         phase: PHASES.IDLE,
         players: [],
         results: [],
         currentWinner: null,
         settings: {
-            scoring: 'highest',
-            soundEnabled: true,
+            scoring: saved.scoring === 'cumulative' ? 'cumulative' : 'highest',
+            soundEnabled: saved.soundEnabled !== false,
             volume: 0.7,
             gravityMultiplier: 0.6,
             bounciness: 0.55
@@ -1266,31 +1269,38 @@
         fireConfetti(ball.position.x, ball.position.y - 15);
     }
 
-    function loadBoardMode() {
+    function loadPreference(key) {
         try {
             // Opening index.html directly has no HTTP cookie store.
-            if (location.protocol === 'file:') return localStorage.getItem('plinko_mode') !== 'funnel';
-            return !document.cookie.split(/;\s*/).includes('plinko_mode=funnel');
+            const raw = location.protocol === 'file:' ? localStorage.getItem(key) :
+                document.cookie.split(/;\s*/).find(c => c.startsWith(key + '='))?.slice(key.length + 1);
+            if (key === 'plinko_mode') return raw;
+            if (raw) return JSON.parse(decodeURIComponent(raw)) ?? {};
         } catch {
-            return true;
+            // Ignore malformed or unavailable preferences.
         }
+        return {};
     }
 
-    function saveBoardMode(pyramid) {
-        const mode = pyramid ? 'pyramid' : 'funnel';
+    function savePreference(key, value) {
         try {
-            if (location.protocol === 'file:') localStorage.setItem('plinko_mode', mode);
-            else document.cookie = 'plinko_mode=' + mode + '; Max-Age=31536000; Path=/; SameSite=Lax';
+            if (location.protocol === 'file:') localStorage.setItem(key, value);
+            else document.cookie = key + '=' + value + '; Max-Age=31536000; Path=/; SameSite=Lax';
         } catch {
             // The board still works if browser storage is blocked.
         }
+    }
+
+    function saveSettings() {
+        const settings = { ...state.settings, ballsPerPlayer: state.ballsPerPlayer };
+        savePreference('plinko_settings', encodeURIComponent(JSON.stringify(settings)));
     }
 
     function switchBoard(pyramid) {
         if (state.phase === PHASES.DROPPING || pyramid === state.pyramid) return;
         removeAllBalls();
         state.pyramid = pyramid;
-        saveBoardMode(pyramid);
+        savePreference('plinko_mode', pyramid ? 'pyramid' : 'funnel');
         state.currentWinner = null;
         state.phase = state.players.length ? PHASES.READY : PHASES.IDLE;
         createBoard();
@@ -1350,7 +1360,9 @@
 
     var NAME_KEY = 'plinko_names';
 
-    function saveNames(names) {
+    function saveNames() {
+        const names = state.players.map(({ name, ballCount }) =>
+            ballCount === state.ballsPerPlayer ? name : { name, ballCount });
         try {
             if (names.length) localStorage.setItem(NAME_KEY, JSON.stringify(names));
             else localStorage.removeItem(NAME_KEY);
@@ -1371,13 +1383,14 @@
             }
         } catch (e) {}
         if (!raw) return [];
-        try {
-            var parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) return parsed.map(function (s) { return String(s).trim(); }).filter(Boolean);
-        } catch (e) {
-            return raw.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
-        }
-        return [];
+        let parsed;
+        try { parsed = JSON.parse(raw); }
+        catch { parsed = raw.split(/[\r\n,]+/); }
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map(entry => ({
+            name: String(entry?.name ?? entry ?? '').trim(),
+            ballCount: validCount(entry?.ballCount) ? entry.ballCount : state.ballsPerPlayer
+        })).filter(player => player.name);
     }
 
     /* ========================================
@@ -1425,6 +1438,15 @@
             canvas: document.getElementById('plinko-canvas')
         };
 
+        for (const [key, slider] of [['volume', el.volumeSlider], ['gravityMultiplier', el.speedSlider],
+            ['bounciness', el.bouncinessSlider]]) {
+            if (Number.isFinite(saved[key]) && saved[key] >= +slider.min && saved[key] <= +slider.max) {
+                slider.value = saved[key];
+                state.settings[key] = slider.valueAsNumber;
+            }
+        }
+        updateSoundButton();
+
         // Button handlers
         el.classic.addEventListener('click', function () { switchBoard(false); });
         el.pyramid.addEventListener('click', function () { switchBoard(true); });
@@ -1439,6 +1461,7 @@
         el.scoring.addEventListener('change', function () {
             if (state.phase === PHASES.DROPPING) return;
             state.settings.scoring = el.scoring.value;
+            saveSettings();
             requestDraw();
             updateCounts();
         });
@@ -1466,14 +1489,17 @@
         });
         el.volumeSlider.addEventListener('input', function (e) {
             state.settings.volume = parseFloat(e.target.value);
+            saveSettings();
             syncGain();
         });
         el.speedSlider.addEventListener('input', function (e) {
             state.settings.gravityMultiplier = parseFloat(e.target.value);
+            saveSettings();
             setGravityY(BOARD.baseGravity * state.settings.gravityMultiplier);
         });
         el.bouncinessSlider.addEventListener('input', function (e) {
             state.settings.bounciness = parseFloat(e.target.value);
+            saveSettings();
             boardPegs.forEach(function (p) { p.restitution = state.settings.bounciness; });
             boardWalls.forEach(function (w) {
                 if (w.label === 'boundary') w.restitution = state.settings.bounciness;
@@ -1532,17 +1558,21 @@
         subscribe(updateUI);
         createBoard();
 
-        el.classList.value = loadNames().join('\n');
+        state.players = loadNames();
+        el.classList.value = state.players.map(p => p.name).join('\n');
         syncFromNames();
     }
 
     function syncFromNames() {
         var names = parseClassList();
-        saveNames(names);
         removeAllBalls();
-        if (!names.length) return clearAll();
-        initPlayers(names);
-        createBalls();
+        if (names.length) {
+            initPlayers(names);
+            createBalls();
+        } else {
+            clearAll();
+        }
+        saveNames();
     }
 
     function parseClassList() {
@@ -1581,7 +1611,7 @@
         // Update textarea and local storage with the current player order
         var orderedNames = state.players.map(function (p) { return p.name; });
         if (el.classList) el.classList.value = orderedNames.join('\n');
-        saveNames(orderedNames);
+        saveNames();
 
         // Update staged balls if in READY phase
         if (state.phase === PHASES.READY) {
@@ -1617,6 +1647,8 @@
             createBalls();
             requestDraw();
         }
+        saveNames();
+        saveSettings();
         updateCounts();
     }
 
@@ -1770,12 +1802,17 @@
         toastTimer = setTimeout(function () { el.toast.classList.remove('visible'); }, 2800);
     }
 
+    function updateSoundButton() {
+        el.soundToggleBtn.setAttribute('aria-pressed', String(state.settings.soundEnabled));
+        if (el.soundToggleBtn) el.soundToggleBtn.innerHTML = state.settings.soundEnabled ? '🔊' : '🔇';
+    }
+
     function toggleSound() {
         ensureAudio();
         state.settings.soundEnabled = !state.settings.soundEnabled;
         syncGain();
-        el.soundToggleBtn.setAttribute('aria-pressed', String(state.settings.soundEnabled));
-        if (el.soundToggleBtn) el.soundToggleBtn.innerHTML = state.settings.soundEnabled ? '🔊' : '🔇';
+        saveSettings();
+        updateSoundButton();
         showToast(state.settings.soundEnabled ? 'Sound On 🔊' : 'Sound Off 🔇');
     }
 
