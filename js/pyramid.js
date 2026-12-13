@@ -3,6 +3,9 @@
 const Pyramid = (() => {
     const scores = [50, 15, 7, 4, 2, 1, 0.5, 1, 2, 4, 7, 15, 50];
     const colors = ['#ff2657', '#ff4b38', '#ff7628', '#ff9c19', '#ffb913', '#ffcf25', '#ffe047'];
+    const bases = ['#aa0c36', '#b72117', '#b43809', '#bd5100', '#be7000', '#c58c00', '#cc9c0d'];
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const slots = scores.map(() => ({count: 0, landedAt: -Infinity}));
     const rows = scores.length - 1;
     const spacing = 54;
     const center = 400;
@@ -14,7 +17,15 @@ const Pyramid = (() => {
         }))
     );
 
+    function resetSlots() {
+        for (const slot of slots) {
+            slot.count = 0;
+            slot.landedAt = -Infinity;
+        }
+    }
+
     function stage(entries) {
+        resetSlots();
         entries.forEach((entry, i) => {
             entry.body = {
                 position: {x: center, y: 28},
@@ -26,7 +37,7 @@ const Pyramid = (() => {
         });
     }
 
-    function step(entries, settings, hit) {
+    function step(entries, settings, hit, land) {
         let done = true;
         for (const entry of entries) {
             const ball = entry.body;
@@ -36,6 +47,10 @@ const Pyramid = (() => {
                 ball.score = scores[ball.rights];
                 ball.hasFinished = true;
                 ball.position = {x: slotX(ball.rights), y: 619};
+                const slot = slots[ball.rights];
+                slot.count++;
+                slot.landedAt = performance.now();
+                land(ball.score);
                 continue;
             }
             done = false;
@@ -55,7 +70,7 @@ const Pyramid = (() => {
                 if (ball.direction > 0) ball.rights++;
             }
             const t = ball.progress - row - 1;
-            const fall = row === rows - 1 ? 37 : 46;
+            const fall = row === rows - 1 ? 45 : 46;
             ball.position.x = ball.origin.x + ball.direction * spacing / 2 * t;
             ball.position.y = ball.origin.y - 16 + fall * t -
                 (54 + 80 * settings.bounciness) * t * (1 - t);
@@ -78,11 +93,16 @@ const Pyramid = (() => {
         return winner;
     }
 
-    function draw(ctx, entries, winner) {
-        const counts = scores.map(() => 0);
-        for (const p of entries) {
-            if (p.body?.hasFinished) counts[p.body.rights]++;
-        }
+    function pressOffset(ms) {
+        if (ms >= 300 || reducedMotion.matches) return 0;
+        if (ms < 65) return 11 * (1 - (1 - ms / 65) ** 2);
+        // Spring past the resting position once, then settle.
+        const t = (ms - 65) / 235;
+        return 11 * Math.cos(t * Math.PI * 1.5) * (1 - t) ** 2;
+    }
+
+    function draw(ctx, winner) {
+        const now = performance.now();
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -90,15 +110,29 @@ const Pyramid = (() => {
         scores.forEach((score, i) => {
             const x = slotX(i);
             const selected = winner?.rights === i;
-            ctx.fillStyle = colors[Math.min(i, rows - i)];
-            ctx.globalAlpha = winner && !selected ? 0.5 : 1;
-            ctx.shadowColor = selected ? '#fff' : '#0008';
-            ctx.shadowBlur = selected ? 14 : 0;
-            ctx.shadowOffsetY = selected ? 0 : 5;
+            const {count, landedAt} = slots[i];
+            const elapsed = now - landedAt;
+            const flash = Math.max(0, 1 - elapsed / 270);
+            const offset = pressOffset(elapsed);
+            const shade = Math.min(i, rows - i);
+            ctx.save();
+            ctx.globalAlpha = winner && !selected ? 0.55 + flash * 0.45 : 1;
+            ctx.fillStyle = bases[shade];
+            ctx.shadowColor = selected ? '#fff' : colors[shade];
+            ctx.shadowBlur = selected ? 14 : flash * 18;
+            ctx.beginPath();
+            ctx.roundRect(x - 25, 644 + offset * 0.6, 50, 39, 7);
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.translate(0, offset);
+            ctx.fillStyle = colors[shade];
             ctx.beginPath();
             ctx.roundRect(x - 25, 638, 50, 39, 7);
             ctx.fill();
-            ctx.shadowColor = 'transparent';
+            if (flash > 0) {
+                ctx.fillStyle = 'rgba(255,255,255,' + flash * 0.55 + ')';
+                ctx.fill();
+            }
             if (selected) {
                 ctx.strokeStyle = 'white';
                 ctx.lineWidth = 3;
@@ -106,13 +140,14 @@ const Pyramid = (() => {
             }
             ctx.fillStyle = '#201521';
             ctx.fillText(score + '×', x, 658);
-            if (counts[i] && !selected) {
+            ctx.restore();
+            if (count && !selected) {
                 ctx.fillStyle = '#fff';
-                ctx.fillText(counts[i], x, 619);
+                ctx.fillText(count, x, 619);
             }
         });
         ctx.restore();
     }
 
-    return {pegs: pegs.flat(), stage, step, draw};
+    return {pegs: pegs.flat(), stage, step, draw, resetSlots};
 })();

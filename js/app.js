@@ -186,10 +186,52 @@
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(950 + (Math.random() - 0.5) * 180, now);
         osc.frequency.exponentialRampToValueAtTime(320, now + 0.015);
-        g.gain.setValueAtTime(0.18, now);
+        g.gain.setValueAtTime(state.pyramid ? 0.075 : 0.18, now);
         g.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
         osc.connect(g); g.connect(masterGain);
         osc.start(now); osc.stop(now + 0.02);
+    }
+
+    // Symmetric slots share a pitch. Keep the highest hit in a dense burst.
+    const slotNotes = new Map([
+        [0.5, 196], [1, 261.63], [2, 329.63], [4, 392],
+        [7, 523.25], [15, 659.25], [50, 783.99]
+    ]);
+    let pendingScore = 0;
+    let lastChime = -Infinity;
+
+    function queueLanding(score) {
+        pendingScore = Math.max(pendingScore, score);
+    }
+
+    function playLanding(now) {
+        if (!pendingScore || now - lastChime < 45) return;
+        const score = pendingScore;
+        pendingScore = 0;
+        if (!state.settings.soundEnabled || !state.settings.volume) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        lastChime = now;
+        const start = ctx.currentTime;
+        const pitch = slotNotes.get(score);
+
+        // A short mallet attack with a ringing fundamental and brighter overtone.
+        function strike(hz, peak, duration) {
+            const osc = ctx.createOscillator();
+            const envelope = ctx.createGain();
+            osc.frequency.setValueAtTime(hz * 1.04, start);
+            osc.frequency.exponentialRampToValueAtTime(hz, start + 0.018);
+            envelope.gain.setValueAtTime(0, start);
+            envelope.gain.linearRampToValueAtTime(peak, start + 0.004);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+            osc.connect(envelope);
+            envelope.connect(masterGain);
+            osc.start(start);
+            osc.stop(start + duration);
+        }
+        strike(pitch, 0.23, 0.23 + pitch / 3000);
+        strike(pitch * 2, 0.08, 0.14);
+        if (score >= 7) strike(pitch * 1.5, 0.09, 0.32);
     }
 
     function playExitHit() {
@@ -508,7 +550,7 @@
                 var winner = Pyramid.step(entries, state.settings, function (peg, color) {
                     triggerPegPulse(peg, color);
                     playTick();
-                });
+                }, queueLanding);
                 if (winner) finishRound(winner);
             } else {
                 Matter.Engine.update(engine, FIXED_DT);
@@ -863,6 +905,8 @@
     }
 
     function removeAllBalls() {
+        pendingScore = 0;
+        Pyramid.resetSlots();
         entries.forEach(function (s) {
             if (s.body && !state.pyramid) removeBody(s.body);
         });
@@ -968,6 +1012,7 @@
             var active = state.phase === PHASES.DROPPING ||
                 (state.currentWinner && now - finishGate.hitTime < 2400);
             if (active) advancePhysics(now);
+            if (pendingScore) playLanding(now);
             render();
             if (active || confettiList.length || sparkList.length || pegPulses.length || wallGlowList.length) {
                 requestAnimationFrame(frame);
@@ -1000,7 +1045,7 @@
         // Draw funnel board border — clean white rounded lines matching the pegs and collection cup
         var fp = funnelPoints;
         if (state.pyramid) {
-            Pyramid.draw(ctx, entries, state.currentWinner);
+            Pyramid.draw(ctx, state.currentWinner);
         } else if (fp && fp.topBL.x !== 0) {
             var cornerR = 12;
 
@@ -1212,11 +1257,11 @@
     function finishRound(player) {
         if (state.phase !== PHASES.DROPPING) return;
         var ball = player.body;
-        playExitHit();
+        if (!state.pyramid) playExitHit();
         triggerFinishGate(player.color, ball.position.x);
         markPicked(player);
         fadeBallsExcept(ball);
-        playFanfare();
+        if (!state.pyramid) playFanfare();
         stopWatchdog();
         fireConfetti(ball.position.x, ball.position.y - 15);
     }

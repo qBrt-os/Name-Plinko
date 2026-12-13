@@ -6,6 +6,56 @@ const { pathToFileURL } = require('node:url');
 const { resolve } = require('node:path');
 const { chromium } = require('playwright-core');
 
+test('Pyramid presses the landing slot and plays a score-specific note', async t => {
+    const browser = await chromium.launch({ channel: process.env.PLINKO_BROWSER || 'msedge' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true });
+    await page.goto(pathToFileURL(resolve(__dirname, '../index.html')).href);
+    await page.fill('textarea', 'Alice');
+    await page.evaluate(() => {
+        // Start just above the chosen slot, retaining the actual landing and render loop.
+        const step = Pyramid.step;
+        Pyramid.step = (entries, ...args) => {
+            Object.assign(entries[0].body, {progress: 12.99, rights: window.slot});
+            return step(entries, ...args);
+        };
+        const ramp = AudioParam.prototype.exponentialRampToValueAtTime;
+        AudioParam.prototype.exponentialRampToValueAtTime = function (value, end) {
+            if (value > 1) window.notes.push(value);
+            return ramp.call(this, value, end);
+        };
+        const translate = CanvasRenderingContext2D.prototype.translate;
+        CanvasRenderingContext2D.prototype.translate = function (x, y) {
+            if (x === 0 && y !== 0) window.offsets.push(y);
+            return translate.call(this, x, y);
+        };
+    });
+    for (const slot of [6, 0, 12]) {
+        if (slot === 12) {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await page.click('#sound-toggle-btn');
+        }
+        await page.evaluate(i => {
+            window.slot = i;
+            window.offsets = [];
+            window.notes = [];
+        }, slot);
+        await page.click('#drop-btn');
+        await page.waitForSelector('.winner-banner.visible');
+        await page.waitForTimeout(350);
+        const {notes, offsets} = await page.evaluate(() => ({notes, offsets}));
+        if (slot === 12) {
+            assert.deepEqual(notes, []);
+            assert.deepEqual(offsets, []);
+        } else {
+            assert.equal(notes[0], slot === 6 ? 196 : 783.99);
+            assert.ok(offsets.some(y => y > 0));
+            assert.ok(offsets.some(y => y < 0));
+        }
+        await page.click('#reset-btn');
+    }
+});
+
 test('offline round, simultaneous finish, undo and reset', async t => {
     const browser = await chromium.launch({ channel: process.env.PLINKO_BROWSER || 'msedge' });
     t.after(() => browser.close());
