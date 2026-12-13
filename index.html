@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1a2c38">
     <meta name="msapplication-navbutton-color" content="#1a2c38">
     <meta name="apple-mobile-web-app-status-bar-style" content="#1a2c38">
@@ -12,18 +12,17 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Matter.js Physics Engine -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <script src="js/vendor/matter.min.js"></script>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="css/main.css?v=2">
-    <link rel="stylesheet" href="css/board.css?v=3">
-    <link rel="stylesheet" href="css/sidebar.css?v=3">
+    <link rel="stylesheet" href="css/main.css?v=21">
+    <link rel="stylesheet" href="css/board.css?v=21">
+    <link rel="stylesheet" href="css/sidebar.css?v=21">
 </head>
 <body>
-    <div class="site-header-bar" id="site-header-bar" aria-hidden="true"></div>
     <main class="stake-app">
         <!-- Center Arena: Plinko Board -->
         <div class="canvas-container">
@@ -52,7 +51,7 @@
                 </div>
 
                 <div class="header-actions">
-                    <button type="button" class="icon-btn" id="sound-toggle-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+                    <button type="button" class="icon-btn" id="sound-toggle-btn" aria-pressed="true" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
                     <button type="button" class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙️</button>
                 </div>
             </div>
@@ -61,7 +60,7 @@
             <section class="sidebar-section">
                 <div class="section-header">
                     <div class="section-title-group">
-                        <h2>Names List</h2>
+                        <h2>Names</h2>
                         <span class="stake-badge lock-badge" id="names-lock-badge" style="display: none;">🔒 Locked</span>
                     </div>
                     <div class="util-actions">
@@ -87,7 +86,7 @@
                 </div>
 
                 <div class="button-row sub-actions">
-                    <button type="button" class="stake-btn-secondary" id="redo-btn" disabled>Redo Last</button>
+                    <button type="button" class="stake-btn-secondary" id="redo-btn" disabled>Undo Last</button>
                     <button type="button" class="stake-btn-secondary" id="reset-btn">Reset</button>
                 </div>
             </section>
@@ -109,7 +108,7 @@
                     <h2>Results</h2>
                     <span class="stake-badge" id="results-count">0</span>
                 </div>
-                <ul class="results-list" id="results-list">
+                <ul class="results-list" id="results-list" tabindex="0" aria-label="Results in draw order">
                     <li class="no-results">No winners yet</li>
                 </ul>
                 <div class="button-row">
@@ -120,10 +119,10 @@
     </main>
 
     <!-- Settings Dialog Modal -->
-    <div class="modal-backdrop" id="settings-modal" aria-hidden="true">
+    <dialog id="settings-modal" aria-labelledby="settings-heading">
         <div class="modal-card">
             <div class="modal-header">
-                <h2>Settings</h2>
+                <h2 id="settings-heading">Settings</h2>
                 <button type="button" class="close-btn" id="close-settings-btn" aria-label="Close settings">&times;</button>
             </div>
 
@@ -142,9 +141,9 @@
                 <input type="range" id="bounciness-slider" class="setting-slider" min="0.3" max="0.8" step="0.05" value="0.55">
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- Application Bundle -->
-    <script src="js/app.js?v=20"></script>
+    <script src="js/app.js?v=21"></script>
 </body>
 </html>

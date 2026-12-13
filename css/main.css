@@ -37,65 +37,44 @@ body {
     background: #1a2c38;
     color: var(--stake-text);
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
 }
 
-.site-header-bar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 6px;
-    background: #1a2c38;
-    z-index: 99999;
-    pointer-events: none;
-}
-
 main.stake-app {
     display: flex;
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     overflow: hidden;
     background: var(--stake-bg);
 }
 
 /* Modals */
-.modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(10, 20, 28, 0.82);
-    backdrop-filter: blur(8px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease;
-}
-
-.modal-backdrop.visible {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.modal-card {
+dialog {
+    margin: auto;
+    color: inherit;
     background: var(--stake-surface);
     border: 1px solid var(--stake-border);
     border-radius: var(--radius-lg);
-    width: 90%;
-    max-width: 420px;
-    padding: 22px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-    transform: translateY(10px) scale(0.97);
-    transition: transform 0.2s cubic-bezier(0.18, 1.25, 0.4, 1);
+    width: min(90%, 420px);
 }
 
-.modal-backdrop.visible .modal-card {
-    transform: translateY(0) scale(1);
+dialog::backdrop {
+    background: rgba(10, 20, 28, 0.82);
+    backdrop-filter: blur(8px);
+}
+
+.modal-card {
+    padding: 22px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--stake-green);
+    outline-offset: 2px;
 }
 
 .modal-header {
@@ -167,10 +146,15 @@ main.stake-app {
     opacity: 0;
     pointer-events: none;
     transition: all 0.25s ease;
-    white-space: nowrap;
+    width: max-content;
+    max-width: 90vw;
 }
 
 .toast.visible {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
 }

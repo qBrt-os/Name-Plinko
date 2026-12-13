@@ -5,7 +5,6 @@
  * - First ball to reach the exit wins the round
  * - Stake.com-inspired color palette & glossy ball rendering
  * - Deterministic fixed-timestep physics (FPS-independent)
- * - All balls spawn from center top for fairness
  * - Balls show player initials; sidebar shows color-coded roster
  */
 
@@ -48,8 +47,7 @@
         IDLE: 'idle',
         READY: 'ready',
         DROPPING: 'dropping',
-        WINNER_FOUND: 'winner-found',
-        COMPLETE: 'complete'
+        WINNER_FOUND: 'winner-found'
     };
 
     /* ========================================
@@ -71,6 +69,7 @@
     var listeners = [];
     function subscribe(fn) { listeners.push(fn); }
     function notify() {
+        requestDraw();
         for (var i = 0; i < listeners.length; i++) {
             try { listeners[i](state); } catch (e) { console.error(e); }
         }
@@ -82,8 +81,8 @@
 
     function getInitials(name) {
         var parts = name.trim().split(/\s+/);
-        if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-        return name.substring(0, 2).toUpperCase();
+        if (parts.length >= 2) return (Array.from(parts[0])[0] + Array.from(parts.at(-1))[0]).toUpperCase();
+        return Array.from(name).slice(0, 2).join('').toUpperCase();
     }
 
     function initPlayers(names) {
@@ -130,21 +129,6 @@
         return last;
     }
 
-    function resetAll() {
-        state.results = [];
-        state.currentWinner = null;
-        if (state.players.length > 0) {
-            state.players.forEach(function (p) {
-                p.picked = false;
-                p.body = null;
-            });
-            state.phase = PHASES.READY;
-        } else {
-            state.phase = PHASES.IDLE;
-        }
-        notify();
-    }
-
     function clearAll() {
         state.phase = PHASES.IDLE;
         state.players = [];
@@ -178,9 +162,12 @@
         masterGain.gain.setValueAtTime(v, audioCtx.currentTime);
     }
 
+    var lastTick = -Infinity;
     function playTick() {
+        if (!state.settings.soundEnabled || performance.now() - lastTick < 32) return;
+        lastTick = performance.now();
         var ctx = ensureAudio();
-        if (!ctx || !state.settings.soundEnabled) return;
+        if (!ctx) return;
         var now = ctx.currentTime;
         var osc = ctx.createOscillator();
         var g = ctx.createGain();
@@ -275,6 +262,7 @@
     }
 
     function fireConfetti(ox, oy) {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         for (var i = 0; i < 100; i++) {
             var angle = (Math.PI * 2 * i) / 100 + (Math.random() - 0.5) * 0.5;
             var speed = 4.5 + Math.random() * 10;
@@ -384,7 +372,7 @@
     var MAX_SUBSTEPS = 5;
     var lastFrameTime = 0;
     var accumulator = 0;
-    var simRunning = false;
+
 
     function initPhysics() {
         if (!Matter) return;
@@ -429,7 +417,7 @@
             collisionHandlers.forEach(function (h) { h(ev); });
         });
 
-        startPhysicsLoop();
+
     }
 
     function clampBallVelocities() {
@@ -496,29 +484,18 @@
         });
     }
 
-    function startPhysicsLoop() {
-        if (simRunning) return;
-        simRunning = true;
-        lastFrameTime = performance.now();
-        accumulator = 0;
-
-        function step(now) {
-            if (!simRunning) return;
-            var delta = now - lastFrameTime;
-            lastFrameTime = now;
-            if (delta > MAX_DELTA) delta = MAX_DELTA;
-            accumulator += delta;
-            var steps = 0;
-            while (accumulator >= FIXED_DT && steps < MAX_SUBSTEPS) {
-                Matter.Engine.update(engine, FIXED_DT);
-                clampBallVelocities();
-                accumulator -= FIXED_DT;
-                steps++;
-            }
-            if (accumulator > FIXED_DT * 2) accumulator = 0;
-            requestAnimationFrame(step);
+    // Only advance the world during a drop and the brief winner celebration.
+    function advancePhysics(now) {
+        var delta = Math.max(0, Math.min(now - lastFrameTime, MAX_DELTA));
+        lastFrameTime = now;
+        accumulator += delta;
+        var steps = 0;
+        while (accumulator >= FIXED_DT && steps++ < MAX_SUBSTEPS) {
+            Matter.Engine.update(engine, FIXED_DT);
+            clampBallVelocities();
+            accumulator -= FIXED_DT;
         }
-        requestAnimationFrame(step);
+        if (accumulator > FIXED_DT * 2) accumulator = 0;
     }
 
     function clearWorld() {
@@ -767,12 +744,14 @@
         var bR = funnelPoints.topBR.x;
         var bW = bR - bL;
         var centerX = BOARD.W / 2;
-        var ballR = BOARD.ballRadius;
         var count = unpicked.length;
 
-        // Clean staging layout: row count based on number of players
-        var numRows = count > 14 ? 3 : (count > 7 ? 2 : 1);
+        // Fit large rosters above the first peg row without overlapping balls.
+        var numRows = count <= 7 ? 1 : count <= 14 ? 2 : Math.max(3, Math.ceil(Math.sqrt(count / 10)));
         var perRow = Math.ceil(count / numRows);
+        var availW = bW - 40;
+        var ballR = Math.min(11, availW / (2.1 * perRow), 70 / (2.1 * numRows));
+        BOARD.ballRadius = ballR;
 
         unpicked.forEach(function (player, i) {
             var rowIndex = Math.floor(i / perRow);
@@ -780,13 +759,12 @@
             var inRow = (rowIndex === numRows - 1) ? (count - rowIndex * perRow) : perRow;
 
             var maxSpacing = ballR * 2.7;
-            var availW = bW - 40;
             var spacing = inRow <= 1 ? 0 : Math.min(maxSpacing, availW / (inRow - 1));
             var rowW = (inRow - 1) * spacing;
             var rowStartX = centerX - rowW / 2;
 
             var x = inRow <= 1 ? centerX : (rowStartX + colIndex * spacing);
-            var y = (funnelPoints.topY || 20) + 20 + rowIndex * (ballR * 2.2);
+            var y = funnelPoints.topY + 7 + ballR + rowIndex * (ballR * 2.1);
 
             var ball = Matter.Bodies.circle(x, y, ballR, {
                 label: 'ball',
@@ -819,6 +797,7 @@
             if (!s.body) return;
             // Drop directly from exactly where each ball is observed sitting
             Matter.Body.setStatic(s.body, false);
+            s.body.restitution = Math.min(0.55, state.settings.bounciness);
             Matter.Body.setVelocity(s.body, {
                 x: (Math.random() - 0.5) * 0.4,
                 y: 0.6
@@ -839,6 +818,8 @@
         state.players.forEach(function (s) {
             if (s.body) { removeBody(s.body); s.body = null; }
         });
+        boardPegs.forEach(function (peg) { peg.pegData.hitTime = -Infinity; });
+        confettiList.length = sparkList.length = 0;
         pegPulses.length = 0;
         wallGlowList.length = 0;
         finishGate.hitTime = 0;
@@ -889,7 +870,7 @@
         canvas = cvs;
         ctx = canvas.getContext('2d');
         resizeCanvas();
-        startRenderLoop();
+        requestDraw();
     }
 
     function resizeCanvas() {
@@ -925,16 +906,23 @@
         canvas.height = Math.round(frameH * dpr);
         canvas.style.width = frameW + 'px';
         canvas.style.height = frameH + 'px';
+        requestDraw();
     }
 
-    function startRenderLoop() {
+    function requestDraw() {
         if (renderRunning) return;
         renderRunning = true;
-        function loop() {
+        requestAnimationFrame(function frame(now) {
+            var active = state.phase === PHASES.DROPPING ||
+                (state.currentWinner && now - finishGate.hitTime < 2400);
+            if (active) advancePhysics(now);
             render();
-            requestAnimationFrame(loop);
-        }
-        requestAnimationFrame(loop);
+            if (active || confettiList.length || sparkList.length || pegPulses.length || wallGlowList.length) {
+                requestAnimationFrame(frame);
+            } else {
+                renderRunning = false;
+            }
+        });
     }
 
     function render() {
@@ -1073,7 +1061,7 @@
         boardPegs.forEach(function (peg) {
             var px = peg.position.x, py = peg.position.y;
             var pr = BOARD.pegRadius;
-            var hitElapsed = now - ((peg.pegData && peg.pegData.hitTime) || 0);
+            var hitElapsed = now - (peg.pegData.hitTime ?? -Infinity);
             var hitColor = (peg.pegData && peg.pegData.hitColor) ? peg.pegData.hitColor : '#ffffff';
             var colorDuration = 900;
 
@@ -1146,10 +1134,10 @@
             // Initials text (crisp bold, properly sized)
             ctx.fillStyle = '#ffffff';
             ctx.globalAlpha = isFaded ? 0.2 : 0.95;
-            ctx.font = '800 ' + Math.max(9, Math.round(ballR * 0.95)) + 'px "Plus Jakarta Sans", system-ui, sans-serif';
+            ctx.font = '800 ' + Math.round(ballR * 0.95) + 'px "Plus Jakarta Sans", system-ui, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(player.initials, bx, by + 0.5);
+            ctx.fillText(player.initials, bx, by + 0.5, ballR * 1.7);
 
             ctx.restore();
         });
@@ -1173,7 +1161,7 @@
 
         onCollision: function (event) {
             if (state.phase !== PHASES.DROPPING) return;
-            event.pairs.forEach(function (pair) {
+            for (var pair of event.pairs) {
                 var a = pair.bodyA, b = pair.bodyB;
                 var ball = null, exit = null;
                 if (a.label === 'ball' && b.label === 'exit') { ball = a; exit = b; }
@@ -1190,60 +1178,21 @@
                         playFanfare();
                         stopWatchdog();
                         fireConfetti(ball.position.x, ball.position.y - 15);
+                        return; // A single engine step can contain several exit contacts.
                     }
                 }
-            });
+            }
         },
 
         handleDrop: function () {
+            if (state.phase === PHASES.DROPPING || !getUnpicked().length) return;
             if (state.phase === PHASES.WINNER_FOUND) {
-                var unpicked = getUnpicked();
-                if (unpicked.length === 0) {
-                    setState({ phase: PHASES.COMPLETE, currentWinner: null });
-                    return;
-                }
                 removeAllBalls();
-                createBoard();
                 createBalls();
-                setState({ phase: PHASES.DROPPING, currentWinner: null });
-                releaseBalls();
-                startWatchdog();
-                return;
             }
-
-            if (state.phase === PHASES.READY) {
-                setState({ phase: PHASES.DROPPING });
-                releaseBalls();
-                startWatchdog();
-                return;
-            }
-            if (state.phase !== PHASES.IDLE) return;
-
-            var names = parseClassList();
-            if (names.length === 0) {
-                showToast('Please enter at least one name');
-                return;
-            }
-
-            if (state.players.length === 0) {
-                initPlayers(names);
-            }
-
-            var unpicked = getUnpicked();
-            if (unpicked.length === 0) {
-                setState({ phase: PHASES.COMPLETE });
-                return;
-            }
-
-            createBoard();
-            createBalls();
-            setState({ phase: PHASES.DROPPING });
+            setState({ phase: PHASES.DROPPING, currentWinner: null });
             releaseBalls();
             startWatchdog();
-        },
-
-        handleNext: function () {
-            Game.handleDrop();
         },
 
         handleRedo: function () {
@@ -1251,102 +1200,38 @@
             stopWatchdog();
             removeAllBalls();
             undoLast();
-            createBoard();
             createBalls();
-            setState({ phase: PHASES.READY });
         },
 
         handleReset: function () {
             stopWatchdog();
-            confettiList = [];
-            sparkList = [];
-            wallGlowList = [];
-            pegPulses = [];
-            finishGate.hitTime = 0;
-            finishGate.hitColor = null;
-            var names = parseClassList();
-            if (names.length > 0) {
-                if (state.players.length === 0) {
-                    initPlayers(names);
-                } else {
-                    state.players.forEach(function (p) {
-                        p.picked = false;
-                        p.body = null;
-                    });
-                    state.results = [];
-                    state.currentWinner = null;
-                    state.phase = PHASES.READY;
-                }
-                removeAllBalls();
-                createBoard();
-                createBalls();
-                notify();
-                showToast('Game reset');
-            } else {
-                removeAllBalls();
-                createBoard();
-                clearAll();
-            }
+            syncFromNames();
+            if (state.players.length) showToast('Game reset');
         }
     };
 
-    /* ========================================
-       COOKIE PERSISTENCE HELPERS
-       ======================================== */
-    var COOKIE_NAME = 'plinko_names';
+    var NAME_KEY = 'plinko_names';
 
-    function setCookie(name, value, days) {
+    function saveNames(names) {
         try {
-            var expires = '';
-            if (days) {
-                var d = new Date();
-                d.setTime(d.getTime() + (days * 24 * 60 * 60 * 1000));
-                expires = '; expires=' + d.toUTCString();
-            }
-            document.cookie = name + '=' + encodeURIComponent(value) + expires + '; path=/; SameSite=Lax';
-        } catch (e) { }
-        try {
-            if (window.localStorage) localStorage.setItem(name, value);
-        } catch (e) { }
-    }
-
-    function getCookie(name) {
-        try {
-            var nameEQ = name + '=';
-            var ca = document.cookie.split(';');
-            for (var i = 0; i < ca.length; i++) {
-                var c = ca[i];
-                while (c.charAt(0) === ' ') c = c.substring(1, c.length);
-                if (c.indexOf(nameEQ) === 0) {
-                    return decodeURIComponent(c.substring(nameEQ.length, c.length));
-                }
-            }
-        } catch (e) { }
-        try {
-            if (window.localStorage) return localStorage.getItem(name);
-        } catch (e) { }
-        return null;
-    }
-
-    function deleteCookie(name) {
-        try {
-            document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Lax';
-        } catch (e) { }
-        try {
-            if (window.localStorage) localStorage.removeItem(name);
-        } catch (e) { }
-    }
-
-    function saveNamesToCookie(names) {
-        if (!names || names.length === 0) {
-            deleteCookie(COOKIE_NAME);
-        } else {
-            setCookie(COOKIE_NAME, JSON.stringify(names), 365);
+            if (names.length) localStorage.setItem(NAME_KEY, JSON.stringify(names));
+            else localStorage.removeItem(NAME_KEY);
+        } catch (e) {
+            showToast('Names could not be saved on this device');
         }
     }
 
-    function loadNamesFromCookie() {
-        var raw = getCookie(COOKIE_NAME);
+    function loadNames() {
+        var raw;
+        try { raw = localStorage.getItem(NAME_KEY); } catch (e) {}
+        // Migrate legacy cookies so names no longer travel with HTTP requests.
+        try {
+            var cookie = document.cookie.split('; ').find(function (c) { return c.startsWith(NAME_KEY + '='); });
+            if (cookie) {
+                raw = raw || decodeURIComponent(cookie.slice(NAME_KEY.length + 1));
+                document.cookie = NAME_KEY + '=; Max-Age=0; path=/';
+            }
+        } catch (e) {}
         if (!raw) return [];
         try {
             var parsed = JSON.parse(raw);
@@ -1402,6 +1287,9 @@
         el.settingsBtn.addEventListener('click', function () { openSettings(true); });
         el.closeSettingsBtn.addEventListener('click', function () { openSettings(false); });
 
+        el.settingsModal.addEventListener('click', function (event) {
+            if (event.target === el.settingsModal) openSettings(false);
+        });
         el.volumeSlider.addEventListener('input', function (e) {
             state.settings.volume = parseFloat(e.target.value);
             syncGain();
@@ -1417,7 +1305,7 @@
                 if (w.label === 'boundary') w.restitution = state.settings.bounciness;
             });
             state.players.forEach(function (s) {
-                if (s.body) s.body.restitution = Math.min(0.65, state.settings.bounciness);
+                if (s.body && !s.body.isStatic) s.body.restitution = Math.min(0.55, state.settings.bounciness);
             });
         });
 
@@ -1463,36 +1351,24 @@
         });
 
         // Live textarea sync
-        el.classList.addEventListener('input', syncFromNames);
+        el.classList.addEventListener('input', function () {
+            if (!el.classList.readOnly) syncFromNames();
+        });
 
         subscribe(updateUI);
         createBoard();
 
-        // Restore saved names from cookies
-        var savedNames = loadNamesFromCookie();
-        if (savedNames.length > 0) {
-            el.classList.value = savedNames.join('\n');
-            initPlayers(savedNames);
-            createBalls();
-            setState({ phase: PHASES.READY });
-        }
+        el.classList.value = loadNames().join('\n');
+        syncFromNames();
     }
 
     function syncFromNames() {
-        if (state.phase === PHASES.DROPPING || state.phase === PHASES.WINNER_FOUND || state.results.length > 0) return;
         var names = parseClassList();
-        saveNamesToCookie(names);
-        if (names.length === 0) {
-            removeAllBalls();
-            createBoard();
-            clearAll();
-            return;
-        }
-        initPlayers(names);
+        saveNames(names);
         removeAllBalls();
-        createBoard();
+        if (!names.length) return clearAll();
+        initPlayers(names);
         createBalls();
-        setState({ phase: PHASES.READY });
     }
 
     function parseClassList() {
@@ -1528,10 +1404,10 @@
             }
         }
 
-        // Update textarea and cookies with the current player order
+        // Update textarea and local storage with the current player order
         var orderedNames = state.players.map(function (p) { return p.name; });
         if (el.classList) el.classList.value = orderedNames.join('\n');
-        saveNamesToCookie(orderedNames);
+        saveNames(orderedNames);
 
         // Update staged balls if in READY phase
         if (state.phase === PHASES.READY) {
@@ -1546,7 +1422,7 @@
     function clearNames() {
         if (state.results.length > 0 || state.phase === PHASES.DROPPING || state.phase === PHASES.WINNER_FOUND) return;
         el.classList.value = '';
-        saveNamesToCookie([]);
+        el.classList.focus();
         Game.handleReset();
         showToast('Names cleared');
     }
@@ -1571,28 +1447,15 @@
 
         el.redoBtn.disabled = !hasResults || s.phase === PHASES.DROPPING;
         if (el.shuffleBtn) el.shuffleBtn.disabled = s.phase === PHASES.DROPPING || s.phase === PHASES.WINNER_FOUND || unpickedCount <= 1;
-        if (el.clearListBtn) el.clearListBtn.disabled = isRoundActive;
 
-        var dropSpan = el.dropBtn ? el.dropBtn.querySelector('span') : null;
-        if (dropSpan && dropSpan.textContent !== 'Drop') {
-            dropSpan.textContent = 'Drop';
-        }
-
-        switch (s.phase) {
-            case PHASES.IDLE:
-            case PHASES.READY:
-                el.dropBtn.disabled = false;
-                break;
-            case PHASES.DROPPING:
-                el.dropBtn.disabled = true;
-                break;
-            case PHASES.WINNER_FOUND:
-                el.dropBtn.disabled = (unpickedCount === 0);
-                break;
-            case PHASES.COMPLETE:
-                el.dropBtn.disabled = true;
-                break;
-        }
+        var dropping = s.phase === PHASES.DROPPING;
+        var complete = hasResults && !unpickedCount;
+        el.dropBtn.disabled = dropping || !unpickedCount;
+        el.dropBtn.querySelector('span').textContent = dropping ? 'Dropping?' :
+            complete ? 'All picked' : hasResults ? 'Drop next' : 'Drop';
+        el.resetBtn.disabled = !isRoundActive;
+        el.clearListBtn.disabled = isRoundActive || !el.classList.value;
+        el.classList.title = isRoundActive ? 'Reset to edit names' : '';
 
         // Roster
         updateRoster();
@@ -1611,6 +1474,7 @@
                     '<span class="result-name">' + esc(r.name) + '</span>' +
                     '</li>';
             }).join('');
+            el.resultsList.scrollTop = el.resultsList.scrollHeight;
             el.copyBtn.disabled = false;
         }
     }
@@ -1657,15 +1521,13 @@
         var ta = document.createElement('textarea');
         ta.value = str; ta.style.position = 'fixed'; ta.style.opacity = '0';
         document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); showCopied(); }
+        try { if (document.execCommand('copy')) showCopied(); else showToast('Select and copy manually'); }
         catch (e) { showToast('Select and copy manually'); }
         document.body.removeChild(ta);
     }
 
     function showCopied() {
-        var orig = el.copyBtn.textContent;
-        el.copyBtn.textContent = 'Copied! ✓';
-        setTimeout(function () { el.copyBtn.textContent = orig; }, 1600);
+        showToast('Order copied');
     }
 
     var toastTimer = null;
@@ -1681,12 +1543,14 @@
         ensureAudio();
         state.settings.soundEnabled = !state.settings.soundEnabled;
         syncGain();
+        el.soundToggleBtn.setAttribute('aria-pressed', String(state.settings.soundEnabled));
         if (el.soundToggleBtn) el.soundToggleBtn.innerHTML = state.settings.soundEnabled ? '🔊' : '🔇';
         showToast(state.settings.soundEnabled ? 'Sound On 🔊' : 'Sound Off 🔇');
     }
 
     function openSettings(open) {
-        el.settingsModal.classList.toggle('visible', open);
+        if (open) el.settingsModal.showModal();
+        else el.settingsModal.close();
     }
 
     function esc(str) {
