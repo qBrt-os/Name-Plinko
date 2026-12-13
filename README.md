@@ -1,14 +1,18 @@
 # Name Plinko
 
+**[Play Name Plinko online](https://qbrt-os.github.io/Name-Plinko/)** on GitHub Pages.
+
 Pick one winner per drop or keep playing to draw the whole group in order.
 
 ![A Pyramid round picks a winner, Settings shows how to change ball counts and scoring, then six players race through the Funnel.](docs/pyramid.gif)
 
 ## Play
 
-1. Open `index.html` in a browser. No installation or server needed.
-2. Enter one name per line and press **Drop**.
-3. Press **Drop next** to play without previous winners. Use **Copy Order** to copy the results.
+1. Enter one name per line and press **Drop**.
+2. Press **Drop next** to play without previous winners.
+3. Use **Copy Order** to copy the results.
+
+**Prefer to play offline?** Download the repository, extract the ZIP file, and open `index.html` in your browser.
 
 ## Boards
 
