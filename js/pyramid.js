@@ -5,11 +5,11 @@ const Pyramid = (() => {
     const colors = ['#ff2657', '#ff4b38', '#ff7628', '#ff9c19', '#ffb913', '#ffcf25', '#ffe047'];
     const bases = ['#aa0c36', '#b72117', '#b43809', '#bd5100', '#be7000', '#c58c00', '#cc9c0d'];
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const slots = scores.map(() => ({count: 0, landedAt: -Infinity}));
     const rows = scores.length - 1;
     const spacing = 54;
     const center = 400;
     const slotX = index => center + (index - rows / 2) * spacing;
+    const slots = scores.map((score, i) => ({score, x: slotX(i), hits: new Map(), count: 0, landedAt: -Infinity}));
     const pegs = Array.from({length: rows}, (_, row) =>
         Array.from({length: row + 3}, (_, col) => ({
             position: {x: center + (col - 1 - row / 2) * spacing, y: 92 + row * 46},
@@ -19,6 +19,7 @@ const Pyramid = (() => {
 
     function resetSlots() {
         for (const slot of slots) {
+            slot.hits.clear();
             slot.count = 0;
             slot.landedAt = -Infinity;
         }
@@ -27,6 +28,7 @@ const Pyramid = (() => {
     function stage(entries) {
         resetSlots();
         entries.forEach((entry, i) => {
+            entry.owner.score = 0;
             entry.body = {
                 position: {x: center, y: 28},
                 progress: -Math.min(i * 0.62, i * 18 / entries.length),
@@ -48,6 +50,10 @@ const Pyramid = (() => {
                 ball.hasFinished = true;
                 ball.position = {x: slotX(ball.rights), y: 619};
                 const slot = slots[ball.rights];
+                const owner = entry.owner;
+                slot.hits.set(owner, (slot.hits.get(owner) || 0) + 1);
+                if (!owner.body || ball.score > owner.body.score) owner.body = ball;
+                owner.score = settings.scoring === 'cumulative' ? owner.score + ball.score : owner.body.score;
                 slot.count++;
                 slot.landedAt = performance.now();
                 land(ball.score);
@@ -76,18 +82,9 @@ const Pyramid = (() => {
                 (54 + 80 * settings.bounciness) * t * (1 - t);
         }
         if (!done) return null;
-        // One draw entry per player. Keep their best ball for the board highlight.
-        const totals = new Map();
-        for (const {owner, body} of entries) {
-            totals.set(owner, (totals.get(owner) || 0) + body.score);
-            if (!owner.body || body.score > owner.body.score) owner.body = body;
-        }
-        const eligible = Array.from(totals.keys());
-        if (settings.scoring === 'cumulative') {
-            for (const player of eligible) player.body.score = totals.get(player);
-        }
-        const best = eligible.reduce((max, p) => Math.max(max, p.body.score), 0);
-        const leaders = eligible.filter(p => p.body.score === best);
+        const eligible = [...new Set(entries.map(entry => entry.owner))];
+        const best = eligible.reduce((max, p) => Math.max(max, p.score), 0);
+        const leaders = eligible.filter(p => p.score === best);
         const winner = leaders[Math.floor(Math.random() * leaders.length)];
         winner.body.tied = leaders.length > 1;
         return winner;
@@ -110,8 +107,7 @@ const Pyramid = (() => {
         scores.forEach((score, i) => {
             const x = slotX(i);
             const selected = winner?.rights === i;
-            const {count, landedAt} = slots[i];
-            const elapsed = now - landedAt;
+            const elapsed = now - slots[i].landedAt;
             const flash = Math.max(0, 1 - elapsed / 270);
             const offset = pressOffset(elapsed);
             const shade = Math.min(i, rows - i);
@@ -141,13 +137,9 @@ const Pyramid = (() => {
             ctx.fillStyle = '#201521';
             ctx.fillText(score + '×', x, 658);
             ctx.restore();
-            if (count && !selected) {
-                ctx.fillStyle = '#fff';
-                ctx.fillText(count, x, 619);
-            }
         });
         ctx.restore();
     }
 
-    return {pegs: pegs.flat(), stage, step, draw, resetSlots};
+    return {pegs: pegs.flat(), slots, stage, step, draw, resetSlots};
 })();

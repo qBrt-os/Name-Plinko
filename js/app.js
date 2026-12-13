@@ -121,7 +121,7 @@
         player.picked = true;
         state.results.push({
             id: player.id,
-            score: player.body.score,
+            score: player.score,
             tied: player.body.tied,
             name: player.name,
             initials: player.initials,
@@ -201,10 +201,16 @@
         [7, 523.25], [15, 659.25], [50, 783.99]
     ]);
     let pendingScore = 0;
+    let lastRanking = -Infinity;
     let lastChime = -Infinity;
 
     function queueLanding(score) {
         pendingScore = Math.max(pendingScore, score);
+        const now = performance.now();
+        if (now - lastRanking >= 100) {
+            updateRoster();
+            lastRanking = now;
+        }
     }
 
     function playLanding(now) {
@@ -910,11 +916,16 @@
     function removeAllBalls() {
         pendingScore = 0;
         Pyramid.resetSlots();
+        el.landings.replaceChildren();
+        document.getElementById('slot-players').replaceChildren();
         entries.forEach(function (s) {
             if (s.body && !state.pyramid) removeBody(s.body);
         });
         entries = [];
-        state.players.forEach(function (player) { player.body = null; });
+        state.players.forEach(function (player) {
+            player.body = null;
+            player.score = 0;
+        });
         boardPegs.forEach(function (peg) { peg.pegData.hitTime = -Infinity; });
         confettiList.length = sparkList.length = 0;
         pegPulses.length = 0;
@@ -1125,6 +1136,9 @@
             ctx.restore();
         }
 
+        ctx.save();
+        if (state.currentWinner) ctx.globalAlpha = 0.55;
+
         // Draw expanding pulses around hit pegs (Stake-style defined halo disc + rim)
         pegPulses.forEach(function (p) {
             var elapsed = now - p.startTime;
@@ -1196,12 +1210,14 @@
             ctx.restore();
         });
 
+        ctx.restore();
+
         // Draw balls — flat style: colored outline + semi-transparent fill
         var ballR = BOARD.ballRadius;
         entries.forEach(function (entry) {
             var player = entry.owner;
             var ball = entry.body;
-            if (ball.hidden || (ball.hasFinished && ball !== state.currentWinner)) return;
+            if (ball.hidden || (ball.hasFinished && (state.pyramid || ball !== state.currentWinner))) return;
             var bx = ball.position.x, by = ball.position.y;
             var isWinner = (ball === state.currentWinner);
             var isFaded = ball.isFaded;
@@ -1263,6 +1279,7 @@
         if (!state.pyramid) playExitHit();
         triggerFinishGate(player.color, ball.position.x);
         markPicked(player);
+        if (state.pyramid) showLandings(player);
         fadeBallsExcept(ball);
         if (!state.pyramid) playFanfare();
         stopWatchdog();
@@ -1354,7 +1371,6 @@
         handleReset: function () {
             stopWatchdog();
             syncFromNames();
-            if (state.players.length) showToast('Game reset');
         }
     };
 
@@ -1366,8 +1382,9 @@
         try {
             if (names.length) localStorage.setItem(NAME_KEY, JSON.stringify(names));
             else localStorage.removeItem(NAME_KEY);
+            el.saveError.hidden = true;
         } catch (e) {
-            showToast('Names could not be saved on this device');
+            el.saveError.hidden = false;
         }
     }
 
@@ -1413,6 +1430,8 @@
             more: document.getElementById('more-balls'),
             total: document.getElementById('ball-total'),
             rule: document.getElementById('mode-rule'),
+            landings: document.getElementById('landings'),
+            rosterTitle: document.getElementById('roster-title'),
             winnerLabel: document.getElementById('winner-label'),
             dropBtn: document.getElementById('drop-btn'),
             redoBtn: document.getElementById('redo-btn'),
@@ -1424,7 +1443,8 @@
             rosterList: document.getElementById('roster-list'),
             winnerBanner: document.getElementById('winner-banner'),
             winnerName: document.getElementById('winner-name'),
-            toast: document.getElementById('toast'),
+            saveError: document.getElementById('save-error'),
+            copyError: document.getElementById('copy-error'),
             soundToggleBtn: document.getElementById('sound-toggle-btn'),
             settingsBtn: document.getElementById('settings-btn'),
             settingsModal: document.getElementById('settings-modal'),
@@ -1620,7 +1640,6 @@
         }
 
         notify();
-        showToast('Names shuffled!');
     }
 
     function clearNames() {
@@ -1628,7 +1647,6 @@
         el.classList.value = '';
         el.classList.focus();
         Game.handleReset();
-        showToast('Names cleared');
     }
 
     function changeCount(value, player) {
@@ -1663,6 +1681,7 @@
         el.roundSettings.hidden = !state.pyramid;
         el.rule.textContent = tooManyBalls() ? 'Limit ' + ballLimit() + ' balls. Reduce the count or list size.' :
             !state.pyramid ? 'First ball through the gate wins.' :
+            state.currentWinner && Pyramid.slots.some(slot => slot.hits.size > 3) ? 'Select a slot marked ••• to see all players.' :
             state.settings.scoring === 'highest' ? 'Highest single multiplier wins.' : 'Highest total multiplier wins.';
         el.scoringHelp.textContent = state.settings.scoring === 'cumulative'
             ? 'Add up every ball for each player. The highest total wins.'
@@ -1722,6 +1741,7 @@
         updateRoster();
 
         // Results
+        el.copyError.hidden = true;
         if (el.resultsCount) el.resultsCount.textContent = s.results.length;
 
         if (s.results.length === 0) {
@@ -1741,20 +1761,60 @@
         }
     }
 
+    function playerDot(player, hits) {
+        return '<span class="roster-color-dot" style="background:' + player.color + '">' +
+            esc(player.initials) + (hits > 1 ? '<b>' + hits + '</b>' : '') + '</span>';
+    }
+
+    function showLandings(winner) {
+        Pyramid.slots.forEach(({score, x, hits, count}, i) => {
+            if (!count) return;
+            const overflow = hits.size > 3;
+            const stack = document.createElement(overflow ? 'button' : 'div');
+            const title = 'Slot ' + (i + 1) + ' · ' + score + '× · ' + count + (count === 1 ? ' ball' : ' balls');
+            const players = [...hits.keys()].sort((a, b) => hits.get(b) - hits.get(a));
+            const visible = players.slice(0, 3);
+            stack.style.left = (100 * x / BOARD.W) + '%';
+            stack.innerHTML = visible.map(p => playerDot(p, hits.get(p))).join('');
+            if (winner.body.rights === i) stack.children[visible.indexOf(winner)]?.classList.add('winning-ball');
+            el.landings.append(stack);
+            if (!overflow) {
+                stack.setAttribute('role', 'img');
+                stack.setAttribute('aria-label', title + '. ' + players.map(p => p.name + ' ' + hits.get(p)).join(', '));
+                return;
+            }
+            stack.setAttribute('aria-label', title);
+            stack.setAttribute('aria-haspopup', 'dialog');
+            stack.onclick = () => {
+                document.getElementById('slot-title').textContent = title;
+                document.getElementById('slot-players').innerHTML = players.map(p =>
+                    '<div class="result-row">' + playerDot(p) + '<span class="roster-name">' + esc(p.name) +
+                    '</span><span class="score">' + hits.get(p) + (hits.get(p) === 1 ? ' hit' : ' hits') + '</span></div>'
+                ).join('');
+                document.getElementById('slot-details').showModal();
+            };
+        });
+    }
+
     function updateRoster() {
         if (!el.rosterList) return;
+        const ranked = state.pyramid && (state.phase === PHASES.DROPPING || state.phase === PHASES.WINNER_FOUND);
+        el.rosterTitle.textContent = ranked ? 'Round standings' : 'Players';
+        el.rosterList.classList.toggle('ranked', ranked);
         if (state.players.length === 0) {
             el.rosterList.innerHTML = '<div class="no-results">Enter names above</div>';
             if (el.playersCount) el.playersCount.textContent = '0';
             return;
         }
-        if (el.playersCount) el.playersCount.textContent = state.players.length;
-        el.rosterList.innerHTML = state.players.map(function (s, index) {
-            var cls = 'roster-chip' + (s.picked ? ' picked' : '');
-            return '<div class="' + cls + '">' +
-                '<span class="roster-color-dot" style="background:' + s.color + '">' + esc(s.initials) + '</span>' +
+        const players = ranked ? state.players.filter(p => !p.picked || p.score).sort((a, b) => b.score - a.score) : state.players;
+        el.playersCount.textContent = players.length;
+        const best = players[0].score;
+        el.rosterList.innerHTML = players.map(function (s) {
+            var cls = 'roster-chip' + (s.picked && !ranked ? ' picked' : '');
+            const bar = s.score ? ' style="--fill:' + (100 * s.score / best) + '%;--color:' + s.color + '"' : '';
+            return '<div class="' + cls + '"' + bar + '>' + playerDot(s) +
                 '<span class="roster-name">' + esc(s.name) + '</span>' +
-                (s.body?.score ? '<span class="score">' + s.body.score + '×</span>' : '') +
+                (s.score ? '<span class="score">' + s.score + '×</span>' : '') +
                 '</div>';
         }).join('');
     }
@@ -1764,19 +1824,12 @@
             var text = state.results.map(function (r) {
                 return r.position + '. ' + r.name;
             }).join('\n');
-            copyText(text);
-        }
-    }
-
-    function copyText(str) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(str).then(function () {
-                showCopied();
-            }).catch(function () {
-                fallbackCopy(str);
-            });
-        } else {
-            fallbackCopy(str);
+            el.copyError.hidden = true;
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+            } else {
+                fallbackCopy(text);
+            }
         }
     }
 
@@ -1784,22 +1837,9 @@
         var ta = document.createElement('textarea');
         ta.value = str; ta.style.position = 'fixed'; ta.style.opacity = '0';
         document.body.appendChild(ta); ta.select();
-        try { if (document.execCommand('copy')) showCopied(); else showToast('Select and copy manually'); }
-        catch (e) { showToast('Select and copy manually'); }
+        try { el.copyError.hidden = document.execCommand('copy'); }
+        catch (e) { el.copyError.hidden = false; }
         document.body.removeChild(ta);
-    }
-
-    function showCopied() {
-        showToast('Order copied');
-    }
-
-    var toastTimer = null;
-    function showToast(msg) {
-        if (!el.toast) return;
-        el.toast.textContent = msg;
-        el.toast.classList.add('visible');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { el.toast.classList.remove('visible'); }, 2800);
     }
 
     function updateSoundButton() {
@@ -1813,7 +1853,6 @@
         syncGain();
         saveSettings();
         updateSoundButton();
-        showToast(state.settings.soundEnabled ? 'Sound On 🔊' : 'Sound Off 🔇');
     }
 
     function openSettings(open) {

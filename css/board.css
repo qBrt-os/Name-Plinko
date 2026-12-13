@@ -38,6 +38,75 @@
 }
 
 
+#landings {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    container-type: inline-size;
+}
+
+#landings > * {
+    position: absolute;
+    bottom: 2%;
+    transform: translateX(-50%);
+    width: 6.75%;
+    padding-bottom: 6.6%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: white;
+    border-radius: 6px;
+    font: 800 max(10px, 1.9cqw) system-ui;
+}
+
+#landings button { pointer-events: auto; cursor: pointer; }
+#landings button::before { content: '•••'; }
+#landings button:hover { background: #ffffff20; }
+#landings button:focus-visible { outline-offset: -2px; }
+#landings .roster-color-dot {
+    position: relative;
+    width: max(17px, 3.75cqw);
+    height: max(17px, 3.75cqw);
+    font-size: max(8px, 1.6cqw);
+    border: max(1px, .23cqw) solid #14232e;
+}
+#landings .winning-ball { border-color: white; }
+#landings b {
+    position: absolute;
+    left: 110%;
+    top: 82%;
+    transform: translate(-50%, -50%);
+    display: grid;
+    place-items: center;
+    min-width: 1.45em;
+    height: 1.45em;
+    padding: 0 .18em;
+    border-radius: 1em;
+    background: #f3f8ff;
+    color: #14232e;
+    box-shadow: 0 0 0 1px #14232e;
+    text-shadow: none;
+    font: 800 max(8px, 1.35cqw)/1 system-ui;
+    font-variant-numeric: tabular-nums;
+}
+@container (max-width: 520px) {
+    #landings .roster-color-dot:has(b) {
+        flex-direction: column;
+        height: auto;
+        padding: 2px 0 1px;
+        border-radius: 1em;
+    }
+    #landings b {
+        position: static;
+        transform: none;
+        box-shadow: none;
+        height: 1.25em;
+    }
+}
+#slot-players { max-height: 60dvh; overflow-y: auto; }
+
 /* Winner Celebration Banner */
 .winner-banner {
     position: absolute;

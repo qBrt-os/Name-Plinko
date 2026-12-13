@@ -127,34 +127,6 @@ dialog::backdrop {
     cursor: pointer;
 }
 
-/* Toast */
-.toast {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%) translateY(20px);
-    background: var(--stake-surface);
-    border: 1px solid var(--stake-border);
-    border-left: 4px solid var(--stake-green);
-    border-radius: var(--radius);
-    padding: 11px 22px;
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: var(--stake-text);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    z-index: 99;
-    opacity: 0;
-    pointer-events: none;
-    transition: all 0.25s ease;
-    width: max-content;
-    max-width: 90vw;
-}
-
-.toast.visible {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-}
-
 @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
 }

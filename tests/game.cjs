@@ -77,7 +77,7 @@ test('offline round, simultaneous finish, undo and reset', async t => {
 
     await page.click('#settings-btn');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('dialog').isVisible(), false);
+    assert.equal(await page.locator('#settings-modal').isVisible(), false);
     await page.click('#settings-btn');
     await page.click('#more-balls');
     await page.click('#custom-counts summary');
@@ -155,7 +155,10 @@ test('Pyramid resolves a tie once, preserves history and excludes the winner', a
     assert.equal(await page.textContent('#ball-total'), '1 ball next drop');
     assert.equal(await page.textContent('.result-row .score'), '50×');
     assert.match(await page.textContent('#winner-label'), /Tie/);
+    assert.equal(await page.locator('#landings b').count(), 0);
+    assert.equal(await page.locator('#landings button').count(), 0);
     await page.click('#classic-btn');
+    assert.equal(await page.locator('#landings > *, .ranked').count(), 0);
     assert.equal(await page.innerText('#results-count'), '1');
     await page.click('#pyramid-btn');
     await page.click('#drop-btn');
@@ -222,6 +225,43 @@ test('Pyramid scoring and mode cookie survive board changes', async t => {
         await page.waitForSelector('.winner-banner.visible');
         assert.deepEqual(await page.locator('.result-name').allTextContents(), [name]);
         assert.equal(await page.textContent('.result-row .score'), score + '×');
+        assert.equal(await page.locator('.ranked .roster-name').first().textContent(), name);
+        assert.equal(await page.locator('.ranked .score').first().textContent(), score + '×');
+        assert.equal(await page.locator('#landings .roster-color-dot:has(b)').textContent(), 'BO2');
+        assert.equal(await page.locator('#landings button').count(), 0);
         await page.click('#redo-btn');
+        assert.equal(await page.locator('#landings > *, .ranked').count(), 0);
     }
+});
+
+test('Only slots with more than three players expand, ordered by hits', async t => {
+    const browser = await chromium.launch({ channel: process.env.PLINKO_BROWSER || 'msedge' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true });
+    await page.goto(pathToFileURL(resolve(__dirname, '../index.html')).href);
+    await page.fill('textarea', 'Alice\nBob\nCharlie\nDiana');
+    await page.click('#settings-btn');
+    await page.fill('#ball-count', '4');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+        const step = Pyramid.step;
+        Pyramid.step = (entries, ...args) => {
+            entries.forEach(({body}, i) => {
+                body.progress = 13;
+                body.rights = Math.floor(i / 4) < [1, 4, 2, 3][i % 4] ? 5 : 6;
+            });
+            return step(entries, ...args);
+        };
+        Math.random = () => 0;
+    });
+    await page.click('#drop-btn');
+    await page.waitForSelector('.winner-banner.visible');
+    assert.deepEqual(await page.locator('#landings > div .roster-color-dot').allTextContents(), ['AL3', 'CH2', 'DI']);
+    const slot = page.locator('#landings button');
+    assert.deepEqual(await slot.locator('.roster-color-dot').allTextContents(), ['BO4', 'DI3', 'CH2']);
+    const bottoms = await page.locator('#landings .roster-color-dot:last-child').evaluateAll(
+        dots => dots.map(dot => dot.getBoundingClientRect().bottom));
+    assert.ok(Math.abs(bottoms[0] - bottoms[1]) < 1);
+    await slot.click();
+    assert.deepEqual(await page.locator('#slot-players .roster-name').allTextContents(), ['Bob', 'Diana', 'Charlie', 'Alice']);
 });

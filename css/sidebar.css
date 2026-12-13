@@ -162,6 +162,14 @@
     transition: all 0.15s ease;
 }
 
+.header-actions a {
+    width: auto;
+    padding: 0 9px;
+    font-size: .78rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
 .icon-btn:hover {
     background: var(--stake-surface-hover);
     color: var(--stake-text);
@@ -376,6 +384,29 @@
 }
 
 .roster-name { overflow-wrap: anywhere; }
+
+.roster-section:has(.ranked > :nth-child(4)) {
+    flex-shrink: 1;
+    min-height: 180px;
+    max-height: none;
+}
+
+.roster-list.ranked {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3px;
+    max-height: none;
+}
+.ranked .roster-chip {
+    animation: none;
+    border-radius: 6px;
+    background: linear-gradient(to right, color-mix(in srgb, var(--color, transparent) 28%, transparent) var(--fill, 0%), transparent 0) var(--stake-bg);
+}
+.ranked .score, #slot-players .score {
+    margin-left: auto;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
 
 .roster-chip {
     max-width: 100%;

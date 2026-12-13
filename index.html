@@ -18,9 +18,9 @@
     <script src="js/vendor/matter.min.js"></script>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="css/main.css?v=21">
-    <link rel="stylesheet" href="css/board.css?v=21">
-    <link rel="stylesheet" href="css/sidebar.css?v=24">
+    <link rel="stylesheet" href="css/main.css?v=22">
+    <link rel="stylesheet" href="css/board.css?v=25">
+    <link rel="stylesheet" href="css/sidebar.css?v=26">
 </head>
 <body>
     <main class="stake-app">
@@ -28,6 +28,7 @@
         <div class="canvas-container">
             <div class="board-frame">
                 <canvas id="plinko-canvas" aria-label="Plinko Name Picker Board"></canvas>
+                <div id="landings"></div>
 
                 <div class="winner-banner" id="winner-banner" aria-live="polite">
                     <div class="winner-badge" id="winner-badge">🏆 WINNER</div>
@@ -35,8 +36,6 @@
                     <span class="winner-label" id="winner-label">IS NEXT!</span>
                 </div>
             </div>
-
-            <div class="toast" id="toast" role="status"></div>
         </div>
 
         <!-- Right Sidebar -->
@@ -51,6 +50,7 @@
                 </div>
 
                 <div class="header-actions">
+                    <a class="icon-btn" href="https://github.com/qBrt-os/Name-Plinko" target="_blank" rel="noopener">GitHub ↗</a>
                     <button type="button" class="icon-btn" id="sound-toggle-btn" aria-pressed="true" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
                     <button type="button" class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙️</button>
                 </div>
@@ -85,6 +85,7 @@
                         placeholder="Enter names, one per line:&#10;Alice&#10;Bob&#10;Charlie&#10;..."
                     ></textarea>
                 </div>
+                <small id="save-error" role="alert" hidden>Names could not be saved on this device.</small>
 
                 <!-- Action Buttons -->
                 <div class="button-row main-actions">
@@ -102,7 +103,7 @@
             <!-- Player Roster (color-coded) -->
             <section class="sidebar-section roster-section">
                 <div class="section-header">
-                    <h2>Players</h2>
+                    <h2 id="roster-title">Players</h2>
                     <span class="stake-badge" id="players-count">0</span>
                 </div>
                 <div class="roster-list" id="roster-list">
@@ -122,6 +123,7 @@
                 <div class="button-row">
                     <button type="button" class="stake-btn-secondary full-width" id="copy-btn" disabled>Copy Order</button>
                 </div>
+                <small id="copy-error" role="alert" hidden>Copy failed. Select the results and copy manually.</small>
             </section>
         </aside>
     </main>
@@ -175,8 +177,18 @@
         </div>
     </dialog>
 
+    <dialog id="slot-details" aria-labelledby="slot-title">
+        <form method="dialog" class="modal-card">
+            <div class="modal-header">
+                <h2 id="slot-title"></h2>
+                <button class="close-btn" aria-label="Close landings">&times;</button>
+            </div>
+            <div id="slot-players"></div>
+        </form>
+    </dialog>
+
     <!-- Application Bundle -->
-    <script src="js/pyramid.js?v=5"></script>
-    <script src="js/app.js?v=26"></script>
+    <script src="js/pyramid.js?v=7"></script>
+    <script src="js/app.js?v=31"></script>
 </body>
 </html>
