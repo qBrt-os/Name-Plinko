@@ -54,11 +54,14 @@
        2. STATE
        ======================================== */
     var state = {
+        pyramid: loadBoardMode(),
+        ballsPerPlayer: 1,
         phase: PHASES.IDLE,
         players: [],
         results: [],
         currentWinner: null,
         settings: {
+            scoring: 'highest',
             soundEnabled: true,
             volume: 0.7,
             gravityMultiplier: 0.6,
@@ -86,12 +89,19 @@
     }
 
     function initPlayers(names) {
+        // Keep custom counts attached to names when the list changes, including duplicates.
+        const counts = new Map();
+        for (const player of state.players) {
+            if (!counts.has(player.name)) counts.set(player.name, []);
+            counts.get(player.name).push(player.ballCount);
+        }
         state.players = names.map(function (raw, i) {
             return {
                 id: 'p-' + i + '-' + Date.now(),
                 name: raw.trim(),
                 initials: getInitials(raw),
                 color: COLORS[i % COLORS.length],
+                ballCount: counts.get(raw)?.shift() ?? state.ballsPerPlayer,
                 body: null,
                 picked: false
             };
@@ -108,6 +118,8 @@
         player.picked = true;
         state.results.push({
             id: player.id,
+            score: player.body.score,
+            tied: player.body.tied,
             name: player.name,
             initials: player.initials,
             color: player.color,
@@ -431,8 +443,8 @@
         var slope_dx = (fp && fp.slope_dx) ? fp.slope_dx : 0.484;
         var ballR = BOARD.ballRadius;
 
-        state.players.forEach(function (s) {
-            if (!s.body || s.body.isStatic || s.body.hasFinished || s.picked) return;
+        entries.forEach(function (s) {
+            if (!s.body || s.body.isStatic || s.body.hasFinished) return;
             var bx = s.body.position.x;
             var by = s.body.position.y;
             var vx = s.body.velocity.x;
@@ -491,8 +503,17 @@
         accumulator += delta;
         var steps = 0;
         while (accumulator >= FIXED_DT && steps++ < MAX_SUBSTEPS) {
-            Matter.Engine.update(engine, FIXED_DT);
-            clampBallVelocities();
+            if (state.pyramid) {
+                if (state.phase !== PHASES.DROPPING) break;
+                var winner = Pyramid.step(entries, state.settings, function (peg, color) {
+                    triggerPegPulse(peg, color);
+                    playTick();
+                });
+                if (winner) finishRound(winner);
+            } else {
+                Matter.Engine.update(engine, FIXED_DT);
+                clampBallVelocities();
+            }
             accumulator -= FIXED_DT;
         }
         if (accumulator > FIXED_DT * 2) accumulator = 0;
@@ -546,6 +567,12 @@
 
         boardPegs = [];
         boardWalls = [];
+        BOARD.pegRadius = state.pyramid ? 5 : 3;
+        if (state.pyramid) {
+            boardPegs = Pyramid.pegs;
+            BOARD.ballRadius = 11;
+            return;
+        }
 
         var W = BOARD.W;
         var H = BOARD.H;
@@ -736,15 +763,35 @@
     /* ========================================
        7. BALL MANAGEMENT
        ======================================== */
+    // One entry per ball, interleaved so each player launches once per pass.
+    var entries = [];
+    function totalBalls() {
+        return getUnpicked().reduce((sum, player) => sum + (state.pyramid ? player.ballCount : 1), 0);
+    }
+
+    // Limit simultaneous bodies to keep the physics simulation responsive.
+    function ballLimit() { return state.pyramid ? 5000 : 500; }
+    function tooManyBalls() { return totalBalls() > ballLimit(); }
+
     function createBalls() {
-        var unpicked = getUnpicked();
-        if (unpicked.length === 0) return;
+        const players = getUnpicked();
+        if (!players.length || tooManyBalls()) return;
+        for (let pass = 0; pass < 50; pass++) {
+            let added = false;
+            for (const owner of players) {
+                if ((state.pyramid ? owner.ballCount : 1) <= pass) continue;
+                entries.push({owner, body: null});
+                added = true;
+            }
+            if (!added) break;
+        }
+        if (state.pyramid) return Pyramid.stage(entries);
 
         var bL = funnelPoints.topBL.x;
         var bR = funnelPoints.topBR.x;
         var bW = bR - bL;
         var centerX = BOARD.W / 2;
-        var count = unpicked.length;
+        var count = entries.length;
 
         // Fit large rosters above the first peg row without overlapping balls.
         var numRows = count <= 7 ? 1 : count <= 14 ? 2 : Math.max(3, Math.ceil(Math.sqrt(count / 10)));
@@ -753,7 +800,8 @@
         var ballR = Math.min(11, availW / (2.1 * perRow), 70 / (2.1 * numRows));
         BOARD.ballRadius = ballR;
 
-        unpicked.forEach(function (player, i) {
+        entries.forEach(function (entry, i) {
+            var player = entry.owner;
             var rowIndex = Math.floor(i / perRow);
             var colIndex = i % perRow;
             var inRow = (rowIndex === numRows - 1) ? (count - rowIndex * perRow) : perRow;
@@ -781,19 +829,19 @@
 
             Matter.Body.setStatic(ball, true);
             addBodies(ball);
-            player.body = ball;
+            entry.body = ball;
         });
     }
 
     function releaseBalls() {
-        var unpicked = getUnpicked();
-        if (unpicked.length === 0) return;
+        if (!entries.length) return;
 
         // Reset frame time to eliminate any delta accumulation before drop
         lastFrameTime = performance.now();
         accumulator = 0;
+        if (state.pyramid) return;
 
-        unpicked.forEach(function (s) {
+        entries.forEach(function (s) {
             if (!s.body) return;
             // Drop directly from exactly where each ball is observed sitting
             Matter.Body.setStatic(s.body, false);
@@ -807,17 +855,19 @@
     }
 
     function fadeBallsExcept(winnerBody) {
-        state.players.forEach(function (s) {
-            if (s.body && s.body !== winnerBody && !s.picked) {
+        entries.forEach(function (s) {
+            if (s.body && s.body !== winnerBody) {
                 s.body.isFaded = true;
             }
         });
     }
 
     function removeAllBalls() {
-        state.players.forEach(function (s) {
-            if (s.body) { removeBody(s.body); s.body = null; }
+        entries.forEach(function (s) {
+            if (s.body && !state.pyramid) removeBody(s.body);
         });
+        entries = [];
+        state.players.forEach(function (player) { player.body = null; });
         boardPegs.forEach(function (peg) { peg.pegData.hitTime = -Infinity; });
         confettiList.length = sparkList.length = 0;
         pegPulses.length = 0;
@@ -827,7 +877,10 @@
     }
 
     function findPlayerByBody(b) {
-        return state.players.find(function (p) { return p.body === b; });
+        const entry = entries.find(e => e.body === b);
+        if (!entry) return null;
+        entry.owner.body = b;
+        return entry.owner;
     }
 
     /* ========================================
@@ -839,8 +892,7 @@
         stopWatchdog();
         watchdogTimer = setInterval(function () {
             if (state.phase !== PHASES.DROPPING) return;
-            var unpicked = getUnpicked();
-            unpicked.forEach(function (s) {
+            entries.forEach(function (s) {
                 if (!s.body || s.body.isStatic || s.body.hasFinished) return;
                 var vel = s.body.velocity;
                 var speed = Math.hypot(vel.x, vel.y);
@@ -947,7 +999,9 @@
 
         // Draw funnel board border — clean white rounded lines matching the pegs and collection cup
         var fp = funnelPoints;
-        if (fp && fp.topBL.x !== 0) {
+        if (state.pyramid) {
+            Pyramid.draw(ctx, entries, state.currentWinner);
+        } else if (fp && fp.topBL.x !== 0) {
             var cornerR = 12;
 
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
@@ -978,7 +1032,7 @@
         var now = performance.now();
 
         // Draw clean finish line across exit opening
-        if (funnelPoints && funnelPoints.rampEndY && funnelPoints.exitL && funnelPoints.exitR) {
+        if (!state.pyramid && funnelPoints.rampEndY) {
             var x1 = funnelPoints.exitL.x;
             var x2 = funnelPoints.exitR.x;
             var gy = funnelPoints.rampEndY;
@@ -1096,9 +1150,10 @@
 
         // Draw balls — flat style: colored outline + semi-transparent fill
         var ballR = BOARD.ballRadius;
-        state.players.forEach(function (player) {
-            if (!player.body) return;
-            var ball = player.body;
+        entries.forEach(function (entry) {
+            var player = entry.owner;
+            var ball = entry.body;
+            if (ball.hidden || (ball.hasFinished && ball !== state.currentWinner)) return;
             var bx = ball.position.x, by = ball.position.y;
             var isWinner = (ball === state.currentWinner);
             var isFaded = ball.isFaded;
@@ -1154,6 +1209,50 @@
     /* ========================================
        10. GAME CONTROLLER
        ======================================== */
+    function finishRound(player) {
+        if (state.phase !== PHASES.DROPPING) return;
+        var ball = player.body;
+        playExitHit();
+        triggerFinishGate(player.color, ball.position.x);
+        markPicked(player);
+        fadeBallsExcept(ball);
+        playFanfare();
+        stopWatchdog();
+        fireConfetti(ball.position.x, ball.position.y - 15);
+    }
+
+    function loadBoardMode() {
+        try {
+            // Opening index.html directly has no HTTP cookie store.
+            if (location.protocol === 'file:') return localStorage.getItem('plinko_mode') !== 'funnel';
+            return !document.cookie.split(/;\s*/).includes('plinko_mode=funnel');
+        } catch {
+            return true;
+        }
+    }
+
+    function saveBoardMode(pyramid) {
+        const mode = pyramid ? 'pyramid' : 'funnel';
+        try {
+            if (location.protocol === 'file:') localStorage.setItem('plinko_mode', mode);
+            else document.cookie = 'plinko_mode=' + mode + '; Max-Age=31536000; Path=/; SameSite=Lax';
+        } catch {
+            // The board still works if browser storage is blocked.
+        }
+    }
+
+    function switchBoard(pyramid) {
+        if (state.phase === PHASES.DROPPING || pyramid === state.pyramid) return;
+        removeAllBalls();
+        state.pyramid = pyramid;
+        saveBoardMode(pyramid);
+        state.currentWinner = null;
+        state.phase = state.players.length ? PHASES.READY : PHASES.IDLE;
+        createBoard();
+        createBalls();
+        notify();
+    }
+
     var Game = {
         init: function () {
             collisionHandlers.push(this.onCollision);
@@ -1171,13 +1270,7 @@
                     ball.hasFinished = true;
                     var player = findPlayerByBody(ball);
                     if (player) {
-                        playExitHit();
-                        triggerFinishGate(ball.playerColor || player.color, ball.position.x);
-                        markPicked(player);
-                        fadeBallsExcept(ball);
-                        playFanfare();
-                        stopWatchdog();
-                        fireConfetti(ball.position.x, ball.position.y - 15);
+                        finishRound(player);
                         return; // A single engine step can contain several exit contacts.
                     }
                 }
@@ -1185,14 +1278,14 @@
         },
 
         handleDrop: function () {
-            if (state.phase === PHASES.DROPPING || !getUnpicked().length) return;
+            if (state.phase === PHASES.DROPPING || !getUnpicked().length || tooManyBalls()) return;
             if (state.phase === PHASES.WINNER_FOUND) {
                 removeAllBalls();
                 createBalls();
             }
             setState({ phase: PHASES.DROPPING, currentWinner: null });
             releaseBalls();
-            startWatchdog();
+            if (!state.pyramid) startWatchdog();
         },
 
         handleRedo: function () {
@@ -1250,6 +1343,19 @@
     function initUI() {
         el = {
             classList: document.getElementById('class-list'),
+            classic: document.getElementById('classic-btn'),
+            pyramid: document.getElementById('pyramid-btn'),
+            roundSettings: document.getElementById('round-settings'),
+            scoring: document.getElementById('scoring'),
+            scoringHelp: document.getElementById('scoring-help'),
+            customCounts: document.getElementById('custom-counts'),
+            playerCounts: document.getElementById('player-counts'),
+            count: document.getElementById('ball-count'),
+            fewer: document.getElementById('fewer-balls'),
+            more: document.getElementById('more-balls'),
+            total: document.getElementById('ball-total'),
+            rule: document.getElementById('mode-rule'),
+            winnerLabel: document.getElementById('winner-label'),
             dropBtn: document.getElementById('drop-btn'),
             redoBtn: document.getElementById('redo-btn'),
             resetBtn: document.getElementById('reset-btn'),
@@ -1275,6 +1381,29 @@
         };
 
         // Button handlers
+        el.classic.addEventListener('click', function () { switchBoard(false); });
+        el.pyramid.addEventListener('click', function () { switchBoard(true); });
+        el.fewer.addEventListener('click', () => changeCount(state.ballsPerPlayer - 1));
+        el.more.addEventListener('click', () => changeCount(state.ballsPerPlayer + 1));
+        el.count.addEventListener('input', () => {
+            if (el.count.validity.valid && el.count.value) changeCount(el.count.valueAsNumber);
+        });
+        el.count.addEventListener('change', () => {
+            if (!el.count.value || !el.count.validity.valid) updateCounts();
+        });
+        el.scoring.addEventListener('change', function () {
+            if (state.phase === PHASES.DROPPING) return;
+            state.settings.scoring = el.scoring.value;
+            requestDraw();
+            updateCounts();
+        });
+        el.playerCounts.addEventListener('change', function (event) {
+            const field = event.target;
+            if (!field.matches('.player-balls')) return;
+            const player = state.players[field.dataset.index];
+            changeCount(field.valueAsNumber, player);
+            field.value = player.ballCount;
+        });
         el.dropBtn.addEventListener('click', function () { ensureAudio(); Game.handleDrop(); });
         el.redoBtn.addEventListener('click', function () { Game.handleRedo(); });
         el.resetBtn.addEventListener('click', function () { Game.handleReset(); });
@@ -1304,22 +1433,22 @@
             boardWalls.forEach(function (w) {
                 if (w.label === 'boundary') w.restitution = state.settings.bounciness;
             });
-            state.players.forEach(function (s) {
+            entries.forEach(function (s) {
                 if (s.body && !s.body.isStatic) s.body.restitution = Math.min(0.55, state.settings.bounciness);
             });
         });
 
         // Click to nudge stuck balls
         el.canvas.addEventListener('click', function (e) {
-            if (state.phase !== PHASES.DROPPING) return;
+            if (state.pyramid || state.phase !== PHASES.DROPPING) return;
             var rect = el.canvas.getBoundingClientRect();
             var sx = BOARD.W / rect.width;
             var sy = BOARD.H / rect.height;
             var cx = (e.clientX - rect.left) * sx;
             var cy = (e.clientY - rect.top) * sy;
-            for (var i = 0; i < state.players.length; i++) {
-                var s = state.players[i];
-                if (!s.body || s.picked || s.body.isStatic) continue;
+            for (var i = 0; i < entries.length; i++) {
+                var s = entries[i];
+                if (!s.body || s.body.isStatic) continue;
                 var d = Math.hypot(cx - s.body.position.x, cy - s.body.position.y);
                 if (d < BOARD.ballRadius * 2.5) {
                     Matter.Body.setVelocity(s.body, { x: (Math.random() - 0.5) * 4, y: -4 });
@@ -1427,11 +1556,63 @@
         showToast('Names cleared');
     }
 
+    function changeCount(value, player) {
+        if (state.phase === PHASES.DROPPING) return;
+        const count = Number.isFinite(value) ? Math.min(50, Math.max(1, Math.round(value))) :
+            (player ? player.ballCount : state.ballsPerPlayer);
+        if (player) {
+            player.ballCount = count;
+        } else {
+            state.ballsPerPlayer = count;
+            state.players.forEach(p => { p.ballCount = count; });
+            el.playerCounts.querySelectorAll('.player-balls').forEach(field => { field.value = count; });
+        }
+        if (state.phase === PHASES.READY) {
+            removeAllBalls();
+            createBalls();
+            requestDraw();
+        }
+        updateCounts();
+    }
+
+    function updateCounts() {
+        const total = totalBalls();
+        const locked = state.phase === PHASES.DROPPING;
+        const custom = state.players.some(p => !p.picked && p.ballCount !== state.ballsPerPlayer);
+        el.count.value = custom ? '' : state.ballsPerPlayer;
+        el.count.placeholder = custom ? 'Mix' : '';
+        el.count.disabled = el.scoring.disabled = locked;
+        el.scoring.value = state.settings.scoring;
+        el.roundSettings.hidden = !state.pyramid;
+        el.rule.textContent = tooManyBalls() ? 'Limit ' + ballLimit() + ' balls. Reduce the count or list size.' :
+            !state.pyramid ? 'First ball through the gate wins.' :
+            state.settings.scoring === 'highest' ? 'Highest single multiplier wins.' : 'Highest total multiplier wins.';
+        el.scoringHelp.textContent = state.settings.scoring === 'cumulative'
+            ? 'Add up every ball for each player. The highest total wins.'
+            : 'The highest multiplier on any single ball wins.';
+        el.scoringHelp.textContent += ' Ties are drawn at random.';
+        el.fewer.disabled = locked || (!custom && state.ballsPerPlayer === 1);
+        el.more.disabled = locked || (!custom && state.ballsPerPlayer === 50);
+        el.total.classList.toggle('warning', tooManyBalls());
+        el.total.textContent = tooManyBalls() ? total + ' balls · limit ' + ballLimit() :
+            total + (total === 1 ? ' ball' : ' balls') + (state.results.length ? ' next drop' : ' total');
+        el.dropBtn.disabled = locked || !total || tooManyBalls();
+    }
+
     function updateUI(s) {
+        el.customCounts.hidden = !getUnpicked().length;
+        el.playerCounts.innerHTML = s.players.map((player, index) => player.picked ? '' :
+            '<label>' + esc(player.name) +
+            '<input class="player-balls" type="number" inputmode="numeric" min="1" max="50" ' +
+            'aria-label="Balls for ' + esc(player.name) + '" data-index="' + index + '" value="' + player.ballCount + '"' +
+            (s.phase === PHASES.DROPPING ? ' disabled' : '') + '></label>').join('');
         // Winner banner
         if (s.phase === PHASES.WINNER_FOUND && s.results.length > 0) {
             var winner = s.results[s.results.length - 1];
             el.winnerName.textContent = winner.name;
+            el.winnerLabel.textContent = winner.score
+                ? winner.score + '×' + (winner.tied ? ' · Tie won' : ' · Top score')
+                : 'IS NEXT!';
             el.winnerBanner.classList.add('visible');
         } else {
             el.winnerBanner.classList.remove('visible');
@@ -1449,9 +1630,12 @@
         if (el.shuffleBtn) el.shuffleBtn.disabled = s.phase === PHASES.DROPPING || s.phase === PHASES.WINNER_FOUND || unpickedCount <= 1;
 
         var dropping = s.phase === PHASES.DROPPING;
+        el.classic.disabled = el.pyramid.disabled = dropping;
+        el.classic.setAttribute('aria-pressed', String(!s.pyramid));
+        el.pyramid.setAttribute('aria-pressed', String(s.pyramid));
         var complete = hasResults && !unpickedCount;
-        el.dropBtn.disabled = dropping || !unpickedCount;
-        el.dropBtn.querySelector('span').textContent = dropping ? 'Dropping?' :
+        updateCounts();
+        el.dropBtn.querySelector('span').textContent = dropping ? 'Dropping…' :
             complete ? 'All picked' : hasResults ? 'Drop next' : 'Drop';
         el.resetBtn.disabled = !isRoundActive;
         el.clearListBtn.disabled = isRoundActive || !el.classList.value;
@@ -1472,6 +1656,7 @@
                     '<span class="result-pos">#' + r.position + '</span>' +
                     '<span class="result-color" style="background:' + r.color + '">' + esc(r.initials) + '</span>' +
                     '<span class="result-name">' + esc(r.name) + '</span>' +
+                    (r.score ? '<span class="score">' + r.score + '×</span>' : '') +
                     '</li>';
             }).join('');
             el.resultsList.scrollTop = el.resultsList.scrollHeight;
@@ -1487,11 +1672,12 @@
             return;
         }
         if (el.playersCount) el.playersCount.textContent = state.players.length;
-        el.rosterList.innerHTML = state.players.map(function (s) {
+        el.rosterList.innerHTML = state.players.map(function (s, index) {
             var cls = 'roster-chip' + (s.picked ? ' picked' : '');
             return '<div class="' + cls + '">' +
                 '<span class="roster-color-dot" style="background:' + s.color + '">' + esc(s.initials) + '</span>' +
                 '<span class="roster-name">' + esc(s.name) + '</span>' +
+                (s.body?.score ? '<span class="score">' + s.body.score + '×</span>' : '') +
                 '</div>';
         }).join('');
     }

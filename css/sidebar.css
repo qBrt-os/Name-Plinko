@@ -18,6 +18,100 @@
 }
 
 /* Logo & Header */
+.mode-picker { flex: none; }
+.mode-switch {
+    display: flex;
+    background: #101f2a;
+    border-radius: 10px;
+    padding: 4px;
+}
+.mode-switch button {
+    flex: 1;
+    font: 800 .88rem var(--font-family);
+    color: var(--stake-text-muted);
+    border: 0;
+    background: transparent;
+    border-radius: 7px;
+    min-height: 36px;
+    cursor: pointer;
+}
+.mode-switch button[aria-pressed="true"] {
+    color: white;
+    background: #385468;
+    box-shadow: 0 2px 4px #0003;
+}
+.mode-switch button:hover { color: white; }
+.mode-switch button:disabled { cursor: default; }
+#mode-rule {
+    color: var(--stake-text-muted);
+    font-size: .8rem;
+    line-height: 1.45;
+    margin: 7px 2px 0;
+}
+.score { color: #ffcf50; font-size: .82rem; font-weight: 800; }
+#round-settings {
+    padding-bottom: 16px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--stake-border);
+    font-size: .88rem;
+    font-weight: 700;
+}
+#custom-counts { margin: 12px 0 18px; }
+#custom-counts summary { cursor: pointer; color: var(--stake-text-muted); }
+#player-counts { max-height: 150px; overflow-y: auto; }
+#player-counts label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    overflow-wrap: anywhere;
+    margin: 8px 4px;
+}
+#scoring {
+    display: block;
+    width: 100%;
+    margin: 7px 0;
+    padding: 10px;
+    background: #14232e;
+    border: 1px solid var(--stake-border);
+    border-radius: 7px;
+    color: white;
+    font: inherit;
+}
+#scoring-help { font-size: .8rem; line-height: 1.5; color: var(--stake-text-muted); }
+.ball-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: .86rem;
+    font-weight: 700;
+}
+#ball-total { display: block; color: var(--stake-text-muted); margin-top: 2px; }
+#ball-total.warning { color: #ffcf50; }
+.ball-stepper {
+    display: flex;
+    padding: 3px;
+    border-radius: 8px;
+    background: #14232e;
+}
+.ball-stepper button, .ball-stepper input, .player-balls {
+    border: 0;
+    border-radius: 5px;
+    color: white;
+    background: #345064;
+    font: 700 1rem var(--font-family);
+    text-align: center;
+    width: 36px;
+    height: 34px;
+}
+.ball-stepper input { background: transparent; width: 44px; appearance: textfield; }
+.ball-stepper input::-webkit-inner-spin-button { appearance: none; }
+.ball-stepper button:enabled { cursor: pointer; }
+.ball-stepper button:enabled:hover { background: #48687e; }
+.ball-stepper :disabled { opacity: .5; }
+.player-balls { width: 46px; height: 26px; font-size: .85rem; flex: none; }
+
 .sidebar-brand-header {
     display: flex;
     align-items: center;

@@ -20,7 +20,7 @@
     <!-- Stylesheets -->
     <link rel="stylesheet" href="css/main.css?v=21">
     <link rel="stylesheet" href="css/board.css?v=21">
-    <link rel="stylesheet" href="css/sidebar.css?v=21">
+    <link rel="stylesheet" href="css/sidebar.css?v=24">
 </head>
 <body>
     <main class="stake-app">
@@ -54,6 +54,14 @@
                     <button type="button" class="icon-btn" id="sound-toggle-btn" aria-pressed="true" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
                     <button type="button" class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙️</button>
                 </div>
+            </div>
+
+            <div class="mode-picker">
+                <div role="group" aria-label="Board layout" class="mode-switch">
+                    <button type="button" id="classic-btn" aria-pressed="false">Funnel</button>
+                    <button type="button" id="pyramid-btn" aria-pressed="true">Pyramid</button>
+                </div>
+                <p id="mode-rule">Highest single multiplier wins.</p>
             </div>
 
             <!-- Names Input -->
@@ -126,6 +134,30 @@
                 <button type="button" class="close-btn" id="close-settings-btn" aria-label="Close settings">&times;</button>
             </div>
 
+            <section id="round-settings" hidden>
+                <div class="ball-controls">
+                    <div>
+                        <label for="ball-count">Balls per player</label>
+                        <small id="ball-total" aria-live="polite"></small>
+                    </div>
+                    <div class="ball-stepper">
+                        <button type="button" id="fewer-balls" aria-label="Decrease balls per player">−</button>
+                        <input type="number" id="ball-count" min="1" max="50" value="1" inputmode="numeric" title="Set all players to 1–50 balls">
+                        <button type="button" id="more-balls" aria-label="Increase balls per player">+</button>
+                    </div>
+                </div>
+                <details id="custom-counts">
+                    <summary>Adjust individual players</summary>
+                    <div id="player-counts"></div>
+                </details>
+                <label for="scoring">Scoring</label>
+                <select id="scoring">
+                    <option value="highest">Highest multiplier</option>
+                    <option value="cumulative">Cumulative multiplier</option>
+                </select>
+                <p id="scoring-help"></p>
+            </section>
+
             <div class="setting-group">
                 <label for="volume-slider">Sound Volume</label>
                 <input type="range" id="volume-slider" class="setting-slider" min="0" max="1" step="0.05" value="0.7">
@@ -144,6 +176,7 @@
     </dialog>
 
     <!-- Application Bundle -->
-    <script src="js/app.js?v=21"></script>
+    <script src="js/pyramid.js?v=4"></script>
+    <script src="js/app.js?v=25"></script>
 </body>
 </html>

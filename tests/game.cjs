@@ -28,7 +28,19 @@ test('offline round, simultaneous finish, undo and reset', async t => {
     await page.click('#settings-btn');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('dialog').isVisible(), false);
+    await page.click('#settings-btn');
+    await page.click('#more-balls');
+    await page.click('#custom-counts summary');
+    assert.equal(await page.textContent('#ball-total'), '6 balls total');
+    await page.fill('[aria-label="Balls for Bob"]', '5');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.textContent('#ball-total'), '9 balls total');
 
+    await page.keyboard.press('Escape');
+    await page.click('#classic-btn');
+    await page.click('#settings-btn');
+    assert.equal(await page.isVisible('#round-settings'), false);
+    await page.keyboard.press('Escape');
     // Capture the real physics world and deliver two contacts in one event.
     await page.evaluate(() => {
         const update = Matter.Engine.update;
@@ -41,6 +53,8 @@ test('offline round, simultaneous finish, undo and reset', async t => {
     });
     await page.click('#drop-btn');
     await page.waitForFunction(() => window.gameEngine);
+    assert.equal(await page.evaluate(() => Matter.Composite.allBodies(window.gameEngine.world)
+        .filter(body => body.label === 'ball').length), 3);
     await page.evaluate(() => {
         const bodies = Matter.Composite.allBodies(window.gameEngine.world);
         const exit = bodies.find(body => body.label === 'exit');
@@ -59,6 +73,91 @@ test('offline round, simultaneous finish, undo and reset', async t => {
     assert.equal(await page.evaluate(() => window.steps), steps);
     await page.click('#clear-list-btn');
     await page.reload();
+    assert.equal(await page.getAttribute('#classic-btn','aria-pressed'), 'true');
     assert.equal(await page.innerText('#players-count'), '0');
     assert.deepEqual(errors, []);
+});
+
+test('Pyramid resolves a tie once, preserves history and excludes the winner', async t => {
+    const browser = await chromium.launch({ channel: process.env.PLINKO_BROWSER || 'msedge' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(pathToFileURL(resolve(__dirname, '../index.html')).href);
+    await page.fill('textarea', 'Alice\nBob');
+    assert.equal(await page.getAttribute('#pyramid-btn','aria-pressed'), 'true');
+    await page.click('#settings-btn');
+    assert.equal(await page.isVisible('#round-settings'), true);
+    await page.keyboard.press('Escape');
+    // Force all right turns and choose the second tied player.
+    await page.evaluate(() => { Math.random = () => 0.9; });
+    await page.click('#drop-btn');
+    assert.ok(await page.isDisabled('#classic-btn'));
+    assert.ok(await page.isDisabled('#ball-count'));
+    await page.waitForSelector('.winner-banner.visible');
+    assert.deepEqual(await page.locator('.result-name').allTextContents(), ['Bob']);
+    assert.equal(await page.textContent('#ball-total'), '1 ball next drop');
+    assert.equal(await page.textContent('.result-row .score'), '50×');
+    assert.match(await page.textContent('#winner-label'), /Tie/);
+    await page.click('#classic-btn');
+    assert.equal(await page.innerText('#results-count'), '1');
+    await page.click('#pyramid-btn');
+    await page.click('#drop-btn');
+    await page.waitForSelector('.winner-banner.visible');
+    assert.deepEqual(await page.locator('.result-name').allTextContents(), ['Bob', 'Alice']);
+    assert.doesNotMatch(await page.textContent('#winner-label'), /Tie/);
+    assert.ok(await page.isDisabled('#drop-btn'));
+    await page.click('#redo-btn');
+    assert.equal(await page.innerText('#results-count'), '1');
+    await page.click('#drop-btn');
+    await page.click('#reset-btn');
+    assert.equal(await page.innerText('#results-count'), '0');
+    assert.deepEqual(errors, []);
+});
+
+test('Pyramid scoring and mode cookie survive board changes', async t => {
+    const browser = await chromium.launch({ channel: process.env.PLINKO_BROWSER || 'msedge' });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const origin = 'https://plinko.test';
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        return route.fulfill({path: resolve(__dirname, '..', url.pathname.slice(1) || 'index.html')});
+    });
+    await page.goto(origin);
+    assert.equal(await page.getAttribute('#pyramid-btn','aria-pressed'), 'true');
+    for (const [button, mode] of [['classic','funnel'], ['pyramid','pyramid']]) {
+        await page.click('#' + button + '-btn');
+        const cookies = await page.context().cookies(origin);
+        const cookie = cookies.find(c => c.name === 'plinko_mode');
+        assert.equal(cookie.value, mode);
+        assert.ok(cookie.expires > Date.now() / 1000);
+        await page.reload();
+        assert.equal(await page.getAttribute('#' + button + '-btn','aria-pressed'), 'true');
+    }
+    await page.fill('textarea', 'Alice\nBob');
+    await page.click('#settings-btn');
+    await page.fill('#ball-count', '2');
+    await page.click('#custom-counts summary');
+    await page.fill('[aria-label="Balls for Alice"]', '1');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await page.click('#classic-btn');
+    assert.equal(await page.textContent('#ball-total'), '2 balls total');
+    await page.click('#pyramid-btn');
+    assert.equal(await page.textContent('#ball-total'), '3 balls total');
+    // Every ball scores 50. Alice wins the single-score tie, Bob wins on total.
+    await page.evaluate(() => { Math.random = () => 0; });
+    for (const [mode, name, score] of [['highest','Alice',50],['cumulative','Bob',100]]) {
+        await page.click('#settings-btn');
+        await page.selectOption('#scoring', mode);
+        await page.keyboard.press('Escape');
+        await page.click('#drop-btn');
+        await page.waitForSelector('.winner-banner.visible');
+        assert.deepEqual(await page.locator('.result-name').allTextContents(), [name]);
+        assert.equal(await page.textContent('.result-row .score'), score + '×');
+        await page.click('#redo-btn');
+    }
 });
