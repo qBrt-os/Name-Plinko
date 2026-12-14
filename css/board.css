@@ -67,12 +67,13 @@
 #landings button:focus-visible { outline-offset: -2px; }
 #landings .roster-color-dot {
     position: relative;
+    background: color-mix(in srgb, var(--ball-color) 25%, #14232e);
     width: max(17px, 3.75cqw);
     height: max(17px, 3.75cqw);
     font-size: max(8px, 1.6cqw);
-    border: max(1px, .23cqw) solid #14232e;
+    border-width: max(2px, .38cqw);
 }
-#landings .winning-ball { border-color: white; }
+#landings .winning-ball { box-shadow: 0 0 5px white; }
 #landings b {
     position: absolute;
     left: 110%;
@@ -93,14 +94,12 @@
 }
 @container (max-width: 520px) {
     #landings .roster-color-dot:has(b) {
-        flex-direction: column;
-        height: auto;
-        padding: 2px 0 1px;
-        border-radius: 1em;
+        margin-bottom: 11px;
     }
     #landings b {
-        position: static;
-        transform: none;
+        left: 50%;
+        top: calc(100% + 2px);
+        transform: translateX(-50%);
         box-shadow: none;
         height: 1.25em;
     }

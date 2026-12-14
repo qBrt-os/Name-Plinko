@@ -1751,7 +1751,7 @@
             el.resultsList.innerHTML = s.results.map(function (r) {
                 return '<li class="result-row">' +
                     '<span class="result-pos">#' + r.position + '</span>' +
-                    '<span class="result-color" style="background:' + r.color + '">' + esc(r.initials) + '</span>' +
+                    playerDot(r) +
                     '<span class="result-name">' + esc(r.name) + '</span>' +
                     (r.score ? '<span class="score">' + r.score + '×</span>' : '') +
                     '</li>';
@@ -1762,7 +1762,7 @@
     }
 
     function playerDot(player, hits) {
-        return '<span class="roster-color-dot" style="background:' + player.color + '">' +
+        return '<span class="roster-color-dot" style="--ball-color:' + player.color + '">' +
             esc(player.initials) + (hits > 1 ? '<b>' + hits + '</b>' : '') + '</span>';
     }
 

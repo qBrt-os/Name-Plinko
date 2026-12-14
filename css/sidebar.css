@@ -435,7 +435,7 @@
     opacity: 0.75;
 }
 
-.roster-chip.picked span {
+.roster-chip.picked .roster-name {
     color: var(--stake-text-muted);
 }
 
@@ -447,14 +447,14 @@
 .roster-color-dot {
     width: 22px;
     height: 22px;
+    border: 2px solid var(--ball-color);
+    background: color-mix(in srgb, var(--ball-color) 25%, transparent);
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.6rem;
-    font-weight: 900;
-    color: #fff;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    font: 800 9px/1 var(--font-family);
+    color: rgb(255 255 255 / 95%);
     flex-shrink: 0;
     transition: filter 0.25s ease, opacity 0.25s ease;
 }
@@ -491,18 +491,10 @@
     to { opacity: 1; transform: none; }
 }
 
-.result-color {
+.results-list .roster-color-dot {
     width: 18px;
     height: 18px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.55rem;
-    font-weight: 900;
-    color: #fff;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    font-size: 8px;
 }
 
 .result-name {
