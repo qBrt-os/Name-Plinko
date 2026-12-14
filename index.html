@@ -18,9 +18,9 @@
     <script src="js/vendor/matter.min.js"></script>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="css/main.css?v=22">
-    <link rel="stylesheet" href="css/board.css?v=25">
-    <link rel="stylesheet" href="css/sidebar.css?v=26">
+    <link rel="stylesheet" href="css/main.css?v=23">
+    <link rel="stylesheet" href="css/board.css?v=26">
+    <link rel="stylesheet" href="css/sidebar.css?v=27">
 </head>
 <body>
     <main class="stake-app">
@@ -30,10 +30,15 @@
                 <canvas id="plinko-canvas" aria-label="Plinko Name Picker Board"></canvas>
                 <div id="landings"></div>
 
-                <div class="winner-banner" id="winner-banner" aria-live="polite">
-                    <div class="winner-badge" id="winner-badge">🏆 WINNER</div>
+                <div class="winner-banner" id="winner-banner" role="status" aria-atomic="true">
+                    <div class="winner-badge">
+                        <svg width="26" height="22" viewBox="0 0 26 22" fill="currentColor" aria-hidden="true">
+                            <path d="M1 5l7 5 5-9 5 9 7-5-3 12H4zM4 19h18v2H4z"/>
+                        </svg>
+                        Round winner
+                    </div>
                     <span class="winner-name" id="winner-name"></span>
-                    <span class="winner-label" id="winner-label">IS NEXT!</span>
+                    <span class="winner-label" id="winner-label"></span>
                 </div>
             </div>
         </div>
@@ -189,6 +194,6 @@
 
     <!-- Application Bundle -->
     <script src="js/pyramid.js?v=7"></script>
-    <script src="js/app.js?v=31"></script>
+    <script src="js/app.js?v=32"></script>
 </body>
 </html>

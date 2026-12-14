@@ -68,10 +68,19 @@
 #landings .roster-color-dot {
     position: relative;
     background: color-mix(in srgb, var(--ball-color) 25%, #14232e);
+    animation: settle 320ms ease-out backwards;
     width: max(17px, 3.75cqw);
     height: max(17px, 3.75cqw);
     font-size: max(8px, 1.6cqw);
     border-width: max(2px, .38cqw);
+}
+#landings .roster-color-dot:nth-last-child(2) { animation-delay: 55ms; }
+#landings .roster-color-dot:nth-last-child(3) { animation-delay: 110ms; }
+@keyframes settle {
+    from { opacity: 0; transform: translateY(-85%) scale(.85); }
+    55% { opacity: 1; transform: scale(1.08, .92); }
+    78% { transform: translateY(-12%); }
+    to { transform: none; }
 }
 #landings .winning-ball { box-shadow: 0 0 5px white; }
 #landings b {
@@ -105,64 +114,54 @@
     }
 }
 #slot-players { max-height: 60dvh; overflow-y: auto; }
-
-/* Winner Celebration Banner */
 .winner-banner {
     position: absolute;
-    top: clamp(8px, 3vh, 24px);
-    visibility: hidden;
-    width: max-content;
+    top: 30%;
     left: 50%;
-    transform: translateX(-50%) translateY(-24px);
-    background: var(--stake-surface);
-    border: 1px solid var(--stake-border);
-    border-radius: var(--radius-lg);
-    padding: 14px 38px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 25px rgba(0, 231, 1, 0.15);
-    z-index: 25;
-    opacity: 0;
+    transform: translate(-50%, -60%) scale(.9);
+    width: max-content;
+    min-width: 56%;
+    max-width: 92%;
+    padding: clamp(10px, 2.3vmin, 24px) 18px;
+    text-align: center;
+    background: color-mix(in srgb, var(--winner-color) 9%, #10212d);
+    border: 2px solid var(--winner-color);
+    border-radius: 18px;
+    box-shadow: 0 6px 0 color-mix(in srgb, var(--winner-color) 50%, #10212d), 0 16px 32px #0008;
     pointer-events: none;
-    transition: all 0.3s cubic-bezier(0.18, 1.3, 0.4, 1);
-    max-width: 88%;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .18s, transform .32s cubic-bezier(.2, 1.4, .4, 1), visibility .18s;
 }
-
 .winner-banner.visible {
     visibility: visible;
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translate(-50%, -50%);
 }
-
 .winner-badge {
-    padding: 4px 14px;
-    border-radius: 6px;
-    font-size: 0.85rem;
-    font-weight: 900;
-    color: var(--stake-green-text);
-    background: var(--stake-green);
-    box-shadow: 0 0 12px rgba(0, 231, 1, 0.4);
-    letter-spacing: 0.06em;
-}
-
-.winner-name {
-    font-size: clamp(1.3rem, 5vw, 2.2rem);
-    font-weight: 900;
-    letter-spacing: -0.02em;
-    color: var(--stake-text);
-    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-}
-
-.winner-label {
-    font-size: 0.78rem;
-    font-weight: 800;
-    letter-spacing: 0.2em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: color-mix(in srgb, var(--winner-color) 55%, white);
     text-transform: uppercase;
-    color: var(--stake-text-muted);
+    letter-spacing: .14em;
+    font-size: clamp(.72rem, 1.8vmin, 1rem);
+    font-weight: 800;
+}
+.winner-name {
+    display: block;
+    margin: 8px 0 12px;
+    font-size: clamp(1.75rem, 6.5vmin, 4rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+.winner-name.long-name { font-size: clamp(1.15rem, 4vmin, 2.5rem); }
+.winner-label {
+    color: color-mix(in srgb, var(--winner-color) 35%, white);
+    font-size: clamp(.85rem, 2vmin, 1.1rem);
+    font-weight: 700;
 }

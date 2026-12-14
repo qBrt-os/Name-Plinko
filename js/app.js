@@ -1224,19 +1224,13 @@
 
             ctx.save();
 
-            if (isFaded) {
-                ctx.globalAlpha = 0.2;
-            }
-
-            // Winner pulsing glow
+            // Match the opaque backing and white shadow of Pyramid's winning ball.
             if (isWinner) {
-                var pulse = 1.4 + 0.15 * Math.sin(performance.now() / 200);
-                var wGlow = ctx.createRadialGradient(bx, by, ballR * 0.5, bx, by, ballR * pulse);
-                wGlow.addColorStop(0, player.color);
-                wGlow.addColorStop(0.5, 'rgba(0, 231, 1, 0.3)');
-                wGlow.addColorStop(1, 'transparent');
-                ctx.fillStyle = wGlow;
-                ctx.beginPath(); ctx.arc(bx, by, ballR * pulse, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#14232e';
+                ctx.shadowColor = 'white';
+                ctx.shadowBlur = 5 * dpr;
+                ctx.beginPath(); ctx.arc(bx, by, ballR + 1.25, 0, Math.PI * 2); ctx.fill();
+                ctx.shadowBlur = 0;
             }
 
             // Semi-transparent fill
@@ -1705,10 +1699,12 @@
         // Winner banner
         if (s.phase === PHASES.WINNER_FOUND && s.results.length > 0) {
             var winner = s.results[s.results.length - 1];
+            el.winnerBanner.style.setProperty('--winner-color', winner.color);
             el.winnerName.textContent = winner.name;
+            el.winnerName.classList.toggle('long-name', winner.name.length > 18);
             el.winnerLabel.textContent = winner.score
                 ? winner.score + '×' + (winner.tied ? ' · Tie won' : ' · Top score')
-                : 'IS NEXT!';
+                : 'First to finish';
             el.winnerBanner.classList.add('visible');
         } else {
             el.winnerBanner.classList.remove('visible');
@@ -1726,6 +1722,7 @@
         if (el.shuffleBtn) el.shuffleBtn.disabled = s.phase === PHASES.DROPPING || s.phase === PHASES.WINNER_FOUND || unpickedCount <= 1;
 
         var dropping = s.phase === PHASES.DROPPING;
+        el.dropBtn.classList.toggle('dropping', dropping);
         el.classic.disabled = el.pyramid.disabled = dropping;
         el.classic.setAttribute('aria-pressed', String(!s.pyramid));
         el.pyramid.setAttribute('aria-pressed', String(s.pyramid));
@@ -1756,6 +1753,7 @@
                     (r.score ? '<span class="score">' + r.score + '×</span>' : '') +
                     '</li>';
             }).join('');
+            if (s.phase === PHASES.WINNER_FOUND) el.resultsList.lastElementChild.classList.add('new-result');
             el.resultsList.scrollTop = el.resultsList.scrollHeight;
             el.copyBtn.disabled = false;
         }
@@ -1808,13 +1806,38 @@
         }
         const players = ranked ? state.players.filter(p => !p.picked || p.score).sort((a, b) => b.score - a.score) : state.players;
         el.playersCount.textContent = players.length;
-        const best = players[0].score;
+        const list = el.rosterList;
+        if (ranked && list.firstElementChild?.dataset.player && list.childElementCount === players.length) {
+            const byId = new Map(Array.from(list.children, row => [row.dataset.player, row]));
+            const rows = players.map(p => byId.get(p.id));
+            const animate = rows.some((row, i) => list.children[i] !== row) &&
+                !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            // Measure the current position before reordering, even mid-slide.
+            const tops = animate && rows.map(row => row.getBoundingClientRect().top);
+            players.forEach((p, i) => {
+                const row = rows[i];
+                if (animate) row.slide?.cancel();
+                if (list.children[i] !== row) list.insertBefore(row, list.children[i]);
+                row.style.setProperty('--fill', players[0].score ? p.score / players[0].score : 0);
+                const score = p.score ? p.score + '×' : '';
+                if (row.lastElementChild.textContent !== score) row.lastElementChild.textContent = score;
+            });
+            if (animate) {
+                const shifts = rows.map((row, i) => tops[i] - row.getBoundingClientRect().top);
+                shifts.forEach((dy, i) => {
+                    if (dy) rows[i].slide = rows[i].animate([
+                        { transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }
+                    ], { duration: 220, easing: 'ease-out' });
+                });
+            }
+            return;
+        }
         el.rosterList.innerHTML = players.map(function (s) {
             var cls = 'roster-chip' + (s.picked && !ranked ? ' picked' : '');
-            const bar = s.score ? ' style="--fill:' + (100 * s.score / best) + '%;--color:' + s.color + '"' : '';
+            const bar = ranked ? ' data-player="' + s.id + '" style="--color:' + s.color + '"' : '';
             return '<div class="' + cls + '"' + bar + '>' + playerDot(s) +
                 '<span class="roster-name">' + esc(s.name) + '</span>' +
-                (s.score ? '<span class="score">' + s.score + '×</span>' : '') +
+                (ranked ? '<span class="score"></span>' : '') +
                 '</div>';
         }).join('');
     }

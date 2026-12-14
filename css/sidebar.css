@@ -20,12 +20,27 @@
 /* Logo & Header */
 .mode-picker { flex: none; }
 .mode-switch {
+    position: relative;
     display: flex;
     background: #101f2a;
     border-radius: 10px;
     padding: 4px;
 }
+.mode-switch::before {
+    content: "";
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: calc(50% - 4px);
+    border-radius: 7px;
+    background: #385468;
+    box-shadow: 0 2px 4px #0003;
+    transition: transform .24s cubic-bezier(.2,.8,.2,1);
+}
+.mode-switch:has(#pyramid-btn[aria-pressed="true"])::before {
+    transform: translateX(100%);
+}
 .mode-switch button {
+    position: relative;
     flex: 1;
     font: 800 .88rem var(--font-family);
     color: var(--stake-text-muted);
@@ -37,8 +52,6 @@
 }
 .mode-switch button[aria-pressed="true"] {
     color: white;
-    background: #385468;
-    box-shadow: 0 2px 4px #0003;
 }
 .mode-switch button:hover { color: white; }
 .mode-switch button:disabled { cursor: default; }
@@ -336,6 +349,11 @@
     box-shadow: none;
 }
 
+.stake-btn-green.dropping {
+    opacity: .8;
+    cursor: progress;
+}
+
 .stake-btn-secondary {
     flex: 1;
     height: 38px;
@@ -347,7 +365,7 @@
     font-size: 0.83rem;
     font-weight: 700;
     cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease;
+    transition: background .15s, opacity .2s, transform .15s;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -359,7 +377,9 @@
 
 .stake-btn-secondary:hover:not(:disabled) {
     background: #3d596c;
+    transform: translateY(-1px);
 }
+.stake-btn-secondary:active:not(:disabled) { transform: scale(.96); }
 
 .stake-btn-secondary:disabled {
     opacity: 0.35;
@@ -400,7 +420,20 @@
 .ranked .roster-chip {
     animation: none;
     border-radius: 6px;
-    background: linear-gradient(to right, color-mix(in srgb, var(--color, transparent) 28%, transparent) var(--fill, 0%), transparent 0) var(--stake-bg);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+.ranked .roster-chip::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color);
+    opacity: .25;
+    transform-origin: left;
+    transform: scaleX(var(--fill, 0));
+    transition: transform .22s ease-out;
 }
 .ranked .score, #slot-players .score {
     margin-left: auto;
@@ -483,8 +516,9 @@
     border-radius: 4px;
     background: var(--stake-bg);
     border: 1px solid var(--stake-border);
-    animation: slideIn 0.2s ease both;
 }
+
+.new-result { animation: slideIn .3s ease-out both; }
 
 @keyframes slideIn {
     from { opacity: 0; transform: translateY(-4px); }
