@@ -54,17 +54,18 @@
        2. STATE
        ======================================== */
     const saved = loadPreference('plinko_settings');
+    const DEFAULT_BALLS = 5;
     function validCount(n) { return Number.isInteger(n) && n >= 1 && n <= 50; }
 
     var state = {
         pyramid: loadPreference('plinko_mode') !== 'funnel',
-        ballsPerPlayer: validCount(saved.ballsPerPlayer) ? saved.ballsPerPlayer : 1,
+        ballsPerPlayer: validCount(saved.ballsPerPlayer) ? saved.ballsPerPlayer : DEFAULT_BALLS,
         phase: PHASES.IDLE,
         players: [],
         results: [],
         currentWinner: null,
         settings: {
-            scoring: saved.scoring === 'cumulative' ? 'cumulative' : 'highest',
+            scoring: saved.scoring === 'highest' ? 'highest' : 'cumulative',
             soundEnabled: saved.soundEnabled !== false,
             volume: 0.7,
             gravityMultiplier: 0.6,
@@ -1443,6 +1444,7 @@
             settingsBtn: document.getElementById('settings-btn'),
             settingsModal: document.getElementById('settings-modal'),
             closeSettingsBtn: document.getElementById('close-settings-btn'),
+            restoreDefaults: document.getElementById('restore-defaults'),
             volumeSlider: document.getElementById('volume-slider'),
             speedSlider: document.getElementById('speed-slider'),
             bouncinessSlider: document.getElementById('bounciness-slider'),
@@ -1452,12 +1454,20 @@
             canvas: document.getElementById('plinko-canvas')
         };
 
-        for (const [key, slider] of [['volume', el.volumeSlider], ['gravityMultiplier', el.speedSlider],
-            ['bounciness', el.bouncinessSlider]]) {
+        const sliders = [['volume', el.volumeSlider], ['gravityMultiplier', el.speedSlider],
+            ['bounciness', el.bouncinessSlider]];
+        for (const [key, slider] of sliders) {
             if (Number.isFinite(saved[key]) && saved[key] >= +slider.min && saved[key] <= +slider.max) {
                 slider.value = saved[key];
                 state.settings[key] = slider.valueAsNumber;
             }
+            function showPercent() {
+                const percent = Math.round(slider.valueAsNumber * 100) + '%';
+                slider.labels[0].querySelector('span').textContent = percent;
+                slider.setAttribute('aria-valuetext', percent);
+            }
+            showPercent();
+            slider.addEventListener('input', showPercent);
         }
         updateSoundButton();
 
@@ -1497,6 +1507,16 @@
         el.soundToggleBtn.addEventListener('click', toggleSound);
         el.settingsBtn.addEventListener('click', function () { openSettings(true); });
         el.closeSettingsBtn.addEventListener('click', function () { openSettings(false); });
+        el.restoreDefaults.addEventListener('click', () => {
+            for (const [, slider] of sliders) {
+                slider.value = slider.defaultValue;
+                slider.dispatchEvent(new Event('input'));
+            }
+            if (state.pyramid) {
+                state.settings.scoring = 'cumulative';
+                changeCount(DEFAULT_BALLS);
+            }
+        });
 
         el.settingsModal.addEventListener('click', function (event) {
             if (event.target === el.settingsModal) openSettings(false);
@@ -1670,7 +1690,7 @@
         const custom = state.players.some(p => !p.picked && p.ballCount !== state.ballsPerPlayer);
         el.count.value = custom ? '' : state.ballsPerPlayer;
         el.count.placeholder = custom ? 'Mix' : '';
-        el.count.disabled = el.scoring.disabled = locked;
+        el.count.disabled = el.scoring.disabled = el.restoreDefaults.disabled = locked;
         el.scoring.value = state.settings.scoring;
         el.roundSettings.hidden = !state.pyramid;
         el.rule.textContent = tooManyBalls() ? 'Limit ' + ballLimit() + ' balls. Reduce the count or list size.' :

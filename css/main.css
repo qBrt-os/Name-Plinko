@@ -112,13 +112,19 @@ dialog::backdrop {
 }
 
 .setting-group label {
-    display: block;
+    display: flex;
+    justify-content: space-between;
     font-size: 0.8rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--stake-text-muted);
     margin-bottom: 8px;
+}
+
+.setting-group label span {
+    color: var(--stake-green);
+    font-variant-numeric: tabular-nums;
 }
 
 .setting-slider {

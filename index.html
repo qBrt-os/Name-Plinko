@@ -18,7 +18,7 @@
     <script src="js/vendor/matter.min.js"></script>
 
     <!-- Stylesheets -->
-    <link rel="stylesheet" href="css/main.css?v=23">
+    <link rel="stylesheet" href="css/main.css?v=24">
     <link rel="stylesheet" href="css/board.css?v=26">
     <link rel="stylesheet" href="css/sidebar.css?v=27">
 </head>
@@ -66,7 +66,7 @@
                     <button type="button" id="classic-btn" aria-pressed="false">Funnel</button>
                     <button type="button" id="pyramid-btn" aria-pressed="true">Pyramid</button>
                 </div>
-                <p id="mode-rule">Highest single multiplier wins.</p>
+                <p id="mode-rule">Highest total multiplier wins.</p>
             </div>
 
             <!-- Names Input -->
@@ -149,7 +149,7 @@
                     </div>
                     <div class="ball-stepper">
                         <button type="button" id="fewer-balls" aria-label="Decrease balls per player">−</button>
-                        <input type="number" id="ball-count" min="1" max="50" value="1" inputmode="numeric" title="Set all players to 1–50 balls">
+                        <input type="number" id="ball-count" min="1" max="50" value="5" inputmode="numeric" title="Set all players to 1–50 balls">
                         <button type="button" id="more-balls" aria-label="Increase balls per player">+</button>
                     </div>
                 </div>
@@ -159,26 +159,27 @@
                 </details>
                 <label for="scoring">Scoring</label>
                 <select id="scoring">
-                    <option value="highest">Highest multiplier</option>
                     <option value="cumulative">Cumulative multiplier</option>
+                    <option value="highest">Highest multiplier</option>
                 </select>
                 <p id="scoring-help"></p>
             </section>
 
             <div class="setting-group">
-                <label for="volume-slider">Sound Volume</label>
+                <label for="volume-slider">Sound Volume <span aria-hidden="true"></span></label>
                 <input type="range" id="volume-slider" class="setting-slider" min="0" max="1" step="0.05" value="0.7">
             </div>
 
             <div class="setting-group">
-                <label for="speed-slider">Drop Speed</label>
+                <label for="speed-slider">Drop Speed <span aria-hidden="true"></span></label>
                 <input type="range" id="speed-slider" class="setting-slider" min="0.2" max="1.5" step="0.05" value="0.6">
             </div>
 
             <div class="setting-group">
-                <label for="bounciness-slider">Peg Bounciness</label>
+                <label for="bounciness-slider">Peg Bounciness <span aria-hidden="true"></span></label>
                 <input type="range" id="bounciness-slider" class="setting-slider" min="0.3" max="0.8" step="0.05" value="0.55">
             </div>
+            <button type="button" id="restore-defaults" class="stake-btn-secondary full-width">Restore defaults</button>
         </div>
     </dialog>
 
@@ -194,6 +195,6 @@
 
     <!-- Application Bundle -->
     <script src="js/pyramid.js?v=7"></script>
-    <script src="js/app.js?v=32"></script>
+    <script src="js/app.js?v=33"></script>
 </body>
 </html>

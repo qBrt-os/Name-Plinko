@@ -16,7 +16,7 @@ Pick one winner per drop or keep playing to draw the whole group in order.
 
 ## Boards
 
-- **Pyramid** starts with one ball per player. In **Settings**, adjust ball counts for everyone or individual players. Choose the highest single multiplier or the sum of each player's multipliers. Ties are drawn at random.
+- **Pyramid** starts with five balls per player and adds up each player's multipliers by default. In **Settings**, you can switch to the highest single multiplier and adjust ball counts for everyone or individual players. Ties are drawn at random.
 - **Funnel** gives each player one ball. The first ball through the gate wins.
 
 **Undo Last** returns the last winner to the draw. **Reset** clears the results and unlocks the names for editing.

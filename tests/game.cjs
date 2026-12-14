@@ -12,6 +12,9 @@ test('Pyramid presses the landing slot and plays a score-specific note', async t
     const page = await browser.newPage({ offline: true });
     await page.goto(pathToFileURL(resolve(__dirname, '../index.html')).href);
     await page.fill('textarea', 'Alice');
+    await page.click('#settings-btn');
+    await page.fill('#ball-count', '1');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => {
         // Start just above the chosen slot, retaining the actual landing and render loop.
         const step = Pyramid.step;
@@ -81,17 +84,17 @@ test('offline round, simultaneous finish, undo and reset', async t => {
     await page.click('#settings-btn');
     await page.click('#more-balls');
     await page.click('#custom-counts summary');
-    assert.equal(await page.textContent('#ball-total'), '6 balls total');
+    assert.equal(await page.textContent('#ball-total'), '18 balls total');
     await page.fill('[aria-label="Balls for Bob"]', '5');
     await page.keyboard.press('Tab');
-    assert.equal(await page.textContent('#ball-total'), '9 balls total');
+    assert.equal(await page.textContent('#ball-total'), '17 balls total');
 
     await page.keyboard.press('Escape');
     await page.click('#classic-btn');
     await page.reload();
     assert.equal(await page.getAttribute('#classic-btn', 'aria-pressed'), 'true');
     await page.click('#pyramid-btn');
-    assert.equal(await page.textContent('#ball-total'), '9 balls total');
+    assert.equal(await page.textContent('#ball-total'), '17 balls total');
     await page.click('#classic-btn');
     await page.click('#settings-btn');
     assert.equal(await page.isVisible('#round-settings'), false);
@@ -144,6 +147,7 @@ test('Pyramid resolves a tie once, preserves history and excludes the winner', a
     assert.equal(await page.getAttribute('#pyramid-btn','aria-pressed'), 'true');
     await page.click('#settings-btn');
     assert.equal(await page.isVisible('#round-settings'), true);
+    assert.equal(await page.inputValue('#ball-count'), '5');
     await page.keyboard.press('Escape');
     // Force all right turns and choose the second tied player.
     await page.evaluate(() => { Math.random = () => 0.9; });
@@ -151,16 +155,17 @@ test('Pyramid resolves a tie once, preserves history and excludes the winner', a
     assert.ok(await page.isDisabled('#classic-btn'));
     assert.equal(await page.locator('#drop-btn.dropping').count(), 1);
     assert.ok(await page.isDisabled('#ball-count'));
+    assert.ok(await page.isDisabled('#restore-defaults'));
     await page.waitForSelector('.winner-banner.visible');
     assert.deepEqual(await page.locator('.result-name').allTextContents(), ['Bob']);
     assert.equal(await page.textContent('#winner-name'), 'Bob');
     assert.deepEqual(await page.locator('.ranked .roster-name').allTextContents(), ['Alice', 'Bob']);
     const border = locator => locator.evaluate(el => getComputedStyle(el).borderTopColor);
     assert.equal(await border(page.locator('#winner-banner')), await border(page.locator('.results-list .roster-color-dot')));
-    assert.equal(await page.textContent('#ball-total'), '1 ball next drop');
-    assert.equal(await page.textContent('.result-row .score'), '50×');
+    assert.equal(await page.textContent('#ball-total'), '5 balls next drop');
+    assert.equal(await page.textContent('.result-row .score'), '250×');
     assert.match(await page.textContent('#winner-label'), /Tie/);
-    assert.equal(await page.locator('#landings b').count(), 0);
+    assert.deepEqual(await page.locator('#landings b').allTextContents(), ['5', '5']);
     assert.equal(await page.locator('#landings button').count(), 0);
     await page.click('#classic-btn');
     assert.equal(await page.locator('#landings > *, .ranked').count(), 0);
@@ -207,9 +212,12 @@ test('Pyramid scoring and mode cookie survive board changes', async t => {
     await page.fill('textarea', 'Alice\nBob');
     await page.click('#sound-toggle-btn');
     await page.click('#settings-btn');
-    await page.selectOption('#scoring', 'cumulative');
+    assert.equal(await page.inputValue('#scoring'), 'cumulative');
+    await page.selectOption('#scoring', 'highest');
     const sliders = { volume: '0', speed: '1', bounciness: '0.4' };
     for (const [id, value] of Object.entries(sliders)) await page.fill('#' + id + '-slider', value);
+    const percentages = page.locator('.setting-group label span');
+    assert.deepEqual(await percentages.allTextContents(), ['0%', '100%', '40%']);
     await page.fill('#ball-count', '2');
     await page.click('#custom-counts summary');
     await page.fill('[aria-label="Balls for Alice"]', '1');
@@ -219,7 +227,7 @@ test('Pyramid scoring and mode cookie survive board changes', async t => {
     await page.reload();
     assert.ok((await page.context().cookies(origin)).some(c => c.name === 'plinko_settings' && c.expires > Date.now() / 1000));
     assert.equal(await page.getAttribute('#sound-toggle-btn', 'aria-pressed'), 'false');
-    assert.equal(await page.inputValue('#scoring'), 'cumulative');
+    assert.equal(await page.inputValue('#scoring'), 'highest');
     for (const [id, value] of Object.entries(sliders)) assert.equal(await page.inputValue('#' + id + '-slider'), value);
     assert.equal(await page.textContent('#ball-total'), '2 balls total');
     await page.click('#pyramid-btn');
@@ -241,6 +249,15 @@ test('Pyramid scoring and mode cookie survive board changes', async t => {
         await page.click('#redo-btn');
         assert.equal(await page.locator('#landings > *, .ranked').count(), 0);
     }
+    await page.click('#settings-btn');
+    await page.selectOption('#scoring', 'highest');
+    await page.click('#restore-defaults');
+    assert.deepEqual(await percentages.allTextContents(), ['70%', '60%', '55%']);
+    await page.reload();
+    assert.deepEqual(await percentages.allTextContents(), ['70%', '60%', '55%']);
+    assert.equal(await page.inputValue('#scoring'), 'cumulative');
+    assert.equal(await page.textContent('#ball-total'), '10 balls total');
+    assert.equal(await page.getAttribute('#sound-toggle-btn', 'aria-pressed'), 'false');
 });
 
 test('Only slots with more than three players expand, ordered by hits', async t => {
